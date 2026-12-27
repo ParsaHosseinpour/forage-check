@@ -3,6 +3,10 @@ import { Plus, X } from 'lucide-react'
 import { CATEGORIES, UNITS } from '../../lib/constants'
 import { buildFridgeInsertPayload, toFridgeDraft } from '../../lib/productParser'
 import { insertFridgeItem } from '../../lib/supabase'
+import Button from '../ui/Button'
+
+const fieldClass =
+  'w-full px-3.5 py-2.5 rounded-[12px] border-2 bg-[var(--surface)] text-[var(--ink)] text-[15px] outline-none focus:ring-[3px] focus:ring-[var(--butter)] transition-shadow'
 
 export default function AddToForageSheet({ product, userId, onClose, onSaved }) {
   const [draft, setDraft] = useState(() => toFridgeDraft(product))
@@ -50,25 +54,26 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
       aria-modal="true"
       aria-labelledby="add-forage-title"
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={{ background: 'rgba(43, 33, 24, 0.45)' }}
+      style={{ background: 'rgba(43, 33, 24, 0.55)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget && !saving) onClose()
       }}
     >
       <div
-        className="sheet-enter w-full sm:max-w-md rounded-t-[18px] sm:rounded-[16px] border p-5 space-y-4 max-h-[92vh] overflow-y-auto"
+        className="sheet-enter w-full sm:max-w-md rounded-t-[20px] sm:rounded-[18px] border-t-[2.5px] sm:border-[2.5px] p-5 space-y-4 max-h-[92vh] overflow-y-auto"
         style={{
           background: 'var(--bg)',
-          borderColor: 'var(--border)',
+          borderColor: 'var(--ink)',
+          boxShadow: '0 6px 0 var(--ink)',
           paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
         }}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 id="add-forage-title" className="text-[24px]" style={{ color: 'var(--ink)' }}>
+            <h2 id="add-forage-title" className="text-[26px]" style={{ color: 'var(--ink)' }}>
               Add to Forage
             </h2>
-            <p className="text-xs m-0 mt-0.5" style={{ color: 'var(--ink-muted)' }}>
+            <p className="text-xs font-medium m-0 mt-0.5" style={{ color: 'var(--ink-muted)' }}>
               Saves directly into your Forage Fridge.
             </p>
           </div>
@@ -78,15 +83,15 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
             disabled={saving}
             aria-label="Close"
             className="w-9 h-9 rounded-full grid place-items-center hover:bg-[var(--bg-sunk)] cursor-pointer"
-            style={{ color: 'var(--ink-muted)' }}
+            style={{ color: 'var(--ink)' }}
           >
-            <X size={18} />
+            <X size={19} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label htmlFor="forage-name" className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--ink)' }}>
+            <label htmlFor="forage-name" className="block text-sm font-bold mb-1.5" style={{ color: 'var(--ink)' }}>
               Item name *
             </label>
             <input
@@ -96,14 +101,14 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
               autoFocus
               value={draft.name}
               onChange={updateField('name')}
-              className="w-full px-3.5 py-2.5 rounded-[10px] border text-[15px] outline-none focus:border-[var(--ink)]"
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+              className={fieldClass}
+              style={{ borderColor: 'var(--ink)' }}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="forage-qty" className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--ink)' }}>
+              <label htmlFor="forage-qty" className="block text-sm font-bold mb-1.5" style={{ color: 'var(--ink)' }}>
                 Quantity
               </label>
               <input
@@ -115,21 +120,21 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
                 placeholder="e.g. 500"
                 value={draft.quantity}
                 onChange={updateField('quantity')}
-                className="w-full px-3.5 py-2.5 rounded-[10px] border text-[15px] outline-none focus:border-[var(--ink)]"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+                className={fieldClass}
+                style={{ borderColor: 'var(--ink)' }}
               />
             </div>
 
             <div>
-              <label htmlFor="forage-unit" className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--ink)' }}>
+              <label htmlFor="forage-unit" className="block text-sm font-bold mb-1.5" style={{ color: 'var(--ink)' }}>
                 Unit
               </label>
               <select
                 id="forage-unit"
                 value={draft.unit}
                 onChange={updateField('unit')}
-                className="w-full px-3.5 py-2.5 rounded-[10px] border text-[15px] outline-none focus:border-[var(--ink)] cursor-pointer"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+                className={`${fieldClass} cursor-pointer`}
+                style={{ borderColor: 'var(--ink)' }}
               >
                 {UNITS.map((u) => (
                   <option key={u} value={u}>
@@ -142,15 +147,15 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="forage-category" className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--ink)' }}>
+              <label htmlFor="forage-category" className="block text-sm font-bold mb-1.5" style={{ color: 'var(--ink)' }}>
                 Category
               </label>
               <select
                 id="forage-category"
                 value={draft.category}
                 onChange={updateField('category')}
-                className="w-full px-3.5 py-2.5 rounded-[10px] border text-[15px] outline-none focus:border-[var(--ink)] cursor-pointer"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+                className={`${fieldClass} cursor-pointer`}
+                style={{ borderColor: 'var(--ink)' }}
               >
                 {CATEGORIES.map((c) => (
                   <option key={c.value} value={c.value}>
@@ -161,7 +166,7 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
             </div>
 
             <div>
-              <label htmlFor="forage-expiry" className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--ink)' }}>
+              <label htmlFor="forage-expiry" className="block text-sm font-bold mb-1.5" style={{ color: 'var(--ink)' }}>
                 Use by (optional)
               </label>
               <input
@@ -169,8 +174,8 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
                 type="date"
                 value={draft.expires_on}
                 onChange={updateField('expires_on')}
-                className="w-full px-3.5 py-2.5 rounded-[10px] border text-[15px] outline-none focus:border-[var(--ink)]"
-                style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+                className={fieldClass}
+                style={{ borderColor: 'var(--ink)' }}
               />
             </div>
           </div>
@@ -178,32 +183,21 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
           {error && (
             <p
               role="alert"
-              className="text-sm px-3.5 py-2.5 rounded-[10px] border m-0"
-              style={{ background: 'var(--danger-tint)', borderColor: 'var(--danger-soft)', color: 'var(--danger)' }}
+              className="text-sm font-medium px-3.5 py-2.5 rounded-[12px] border-2 m-0"
+              style={{ background: 'var(--danger-tint)', borderColor: 'var(--ink)', color: 'var(--danger)' }}
             >
               {error}
             </p>
           )}
 
           <div className="flex gap-2.5 pt-1">
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex-1 h-11 rounded-[10px] font-semibold text-[15px] text-white inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              style={{ background: 'var(--brand)' }}
-            >
-              {saving ? <span className="spinner" /> : <Plus size={17} strokeWidth={2.25} />}
+            <Button type="submit" variant="primary" loading={saving} className="flex-1">
+              <Plus size={17} strokeWidth={2.5} />
               Save to Fridge
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="px-4 h-11 rounded-[10px] border font-medium text-sm cursor-pointer hover:bg-[var(--bg-sunk)]"
-              style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
-            >
+            </Button>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       </div>

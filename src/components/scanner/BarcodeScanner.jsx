@@ -1,83 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Keyboard, ScanBarcode, X } from 'lucide-react'
-import { BARCODE_FORMATS } from '../../lib/constants'
+import {
+  LIVE_MAX_DIM,
+  SNAP_MAX_DIM,
+  decodeBarcodeFile,
+  detectBarcodeFrame,
+  loadBarcodeDetector,
+} from '../../lib/barcodeDecoder'
 import { validateBarcode } from '../../lib/productParser'
 
 const LIVE_SCAN_INTERVAL_MS = 280
-const LIVE_MAX_DIM = 720
-const SNAP_MAX_DIM = 1280
 const DUPLICATE_DEBOUNCE_MS = 2_500
-
-let detectorPromise = null
-
-async function loadDetector() {
-  if (!detectorPromise) {
-    detectorPromise = (async () => {
-      const { BarcodeDetector, prepareZXingModule } = await import('barcode-detector/ponyfill')
-      await prepareZXingModule({
-        overrides: {
-          locateFile: (path, prefix) =>
-            path.endsWith('.wasm') ? '/wasm/zxing_reader.wasm' : `${prefix}${path}`,
-        },
-        fireImmediately: true,
-      })
-      return new BarcodeDetector({ formats: BARCODE_FORMATS })
-    })().catch((err) => {
-      detectorPromise = null
-      throw err
-    })
-  }
-  return detectorPromise
-}
-
-function captureImageData(source, canvas, { maxDim, cropCenter = false }) {
-  const swFull = source.videoWidth || source.naturalWidth || source.width || 0
-  const shFull = source.videoHeight || source.naturalHeight || source.height || 0
-  if (!swFull || !shFull) return null
-
-  const sw = cropCenter ? Math.round(swFull * 0.76) : swFull
-  const sh = cropCenter ? Math.round(shFull * 0.46) : shFull
-  const sx = cropCenter ? Math.round((swFull - sw) / 2) : 0
-  const sy = cropCenter ? Math.round((shFull - sh) / 2) : 0
-
-  const scale = Math.min(1, maxDim / Math.max(sw, sh))
-  const tw = Math.max(1, Math.round(sw * scale))
-  const th = Math.max(1, Math.round(sh * scale))
-
-  canvas.width = tw
-  canvas.height = th
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  if (!ctx) return null
-  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, tw, th)
-  return ctx.getImageData(0, 0, tw, th)
-}
-
-async function detectFrame(detector, source, canvas, { maxDim = LIVE_MAX_DIM, tryCenterCrop = false } = {}) {
-  const fullData = captureImageData(source, canvas, { maxDim, cropCenter: false })
-  if (!fullData) return null
-
-  const hits = await detector.detect(fullData)
-  if (Array.isArray(hits) && hits[0]?.rawValue) {
-    return hits[0].rawValue
-  }
-
-  if (tryCenterCrop) {
-    const cropData = captureImageData(source, canvas, { maxDim: SNAP_MAX_DIM, cropCenter: true })
-    if (cropData) {
-      const cropHits = await detector.detect(cropData)
-      if (Array.isArray(cropHits) && cropHits[0]?.rawValue) {
-        return cropHits[0].rawValue
-      }
-    }
-  }
-  return null
-}
 
 /**
  * Live EAN/UPC barcode scanner tailored for iOS Safari & Android Chrome:
- * - Self-hosted ZXing WASM via barcode-detector/ponyfill
+ * - Self-hosted ZXing WASM via shared barcodeDecoder helper
  * - Downscaled offscreen canvas ImageData (avoids <video> decode stalls)
  * - Immediate camera teardown on close, match, unmount, or background tab
+ * - "Take photo" button right beside "Scan now" in the bottom bar
  */
 export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) {
   const [status, setStatus] = useState('starting') // starting | live | error
@@ -159,7 +99,10 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
         busyRef.current = true
         try {
           const canvas = canvasRef.current || (canvasRef.current = document.createElement('canvas'))
-          const raw = await detectFrame(detector, video, canvas, { maxDim: LIVE_MAX_DIM, tryCenterCrop: false })
+          const raw = await detectBarcodeFrame(detector, video, canvas, {
+            maxDim: LIVE_MAX_DIM,
+            tryCenterCrop: false,
+          })
           if (raw && !closedRef.current && handleMatch(raw)) {
             return
           }
@@ -175,13 +118,13 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
     async function start() {
       if (!navigator?.mediaDevices?.getUserMedia) {
         setStatus('error')
-        setErrorMessage('Live camera access is unavailable in this browser. Type the barcode or snap a photo instead.')
+        setErrorMessage('Live camera access is unavailable in this browser. Type the barcode or take a photo instead.')
         return
       }
 
       try {
         const [detector, stream] = await Promise.all([
-          loadDetector(),
+          loadBarcodeDetector(),
           navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: 'environment' },
@@ -213,17 +156,15 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
         stopCamera()
         setStatus('error')
         if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-          setErrorMessage('Camera permission was denied. Allow camera access in your browser settings, snap a photo, or type the barcode.')
+          setErrorMessage('Camera permission was denied. Allow access in settings, take a photo, or type the barcode.')
         } else {
-          setErrorMessage('Could not start the camera right now. Try typing the barcode or taking a photo.')
+          setErrorMessage('Could not start the camera right now. Try taking a photo or typing the barcode.')
         }
       }
     }
 
     const onVisibilityChange = () => {
-      if (document.hidden) {
-        handleClose()
-      }
+      if (document.hidden) handleClose()
     }
     const onKeyDown = (e) => {
       if (e.key === 'Escape') handleClose()
@@ -250,16 +191,19 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
     setSnapFeedback('')
 
     try {
-      const detector = detectorRef.current || (await loadDetector())
+      const detector = detectorRef.current || (await loadBarcodeDetector())
       detectorRef.current = detector
       const canvas = canvasRef.current || (canvasRef.current = document.createElement('canvas'))
-      const raw = await detectFrame(detector, video, canvas, { maxDim: SNAP_MAX_DIM, tryCenterCrop: true })
+      const raw = await detectBarcodeFrame(detector, video, canvas, {
+        maxDim: SNAP_MAX_DIM,
+        tryCenterCrop: true,
+      })
       if (raw && handleMatch(raw)) {
         return
       }
-      setSnapFeedback('No barcode read — hold steady with good light and try again.')
+      setSnapFeedback('No barcode read — hold steady in good light or tap Take photo.')
     } catch {
-      setSnapFeedback('Could not scan that frame. Try holding closer or type the digits.')
+      setSnapFeedback('Could not scan that frame. Try Take photo or type the digits.')
     } finally {
       busyRef.current = false
       setScanningNow(false)
@@ -273,26 +217,20 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
 
     setSnapFeedback('')
     setScanningNow(true)
-    const objectUrl = URL.createObjectURL(file)
     try {
-      const img = new Image()
-      await new Promise((resolve, reject) => {
-        img.onload = resolve
-        img.onerror = () => reject(new Error('Could not open image'))
-        img.src = objectUrl
-      })
-      const detector = detectorRef.current || (await loadDetector())
+      const { code, detector } = await decodeBarcodeFile(file, { detector: detectorRef.current })
       detectorRef.current = detector
-      const canvas = canvasRef.current || (canvasRef.current = document.createElement('canvas'))
-      const raw = await detectFrame(detector, img, canvas, { maxDim: 1600, tryCenterCrop: true })
-      if (raw && handleMatch(raw)) {
+      if (code && handleMatch(code)) {
         return
       }
-      setErrorMessage('No barcode detected in that photo. Try a sharper angle or type the digits.')
+      const msg = 'No barcode detected in that photo. Try a sharper angle or type the digits.'
+      if (status === 'error') setErrorMessage(msg)
+      else setSnapFeedback(msg)
     } catch {
-      setErrorMessage('Could not read the barcode from that photo.')
+      const msg = 'Could not read the barcode from that photo.'
+      if (status === 'error') setErrorMessage(msg)
+      else setSnapFeedback(msg)
     } finally {
-      URL.revokeObjectURL(objectUrl)
       setScanningNow(false)
     }
   }
@@ -331,8 +269,12 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
 
         {status === 'live' && (
           <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
-            style={{ background: 'rgba(30, 107, 62, 0.28)', border: '1px solid rgba(169, 212, 181, 0.45)', color: '#E3F1E3' }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold"
+            style={{
+              background: 'rgba(30, 107, 62, 0.34)',
+              border: '1px solid rgba(169, 212, 181, 0.5)',
+              color: '#E3F1E3',
+            }}
           >
             <span className="w-2 h-2 rounded-full" style={{ background: '#6ED492' }} aria-hidden="true" />
             Scanning live
@@ -371,13 +313,13 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
         {status === 'live' && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-6" aria-hidden="true">
             <div
-              className="relative w-full max-w-[300px] aspect-[16/9] rounded-[12px] overflow-hidden"
-              style={{ border: '1.5px solid rgba(255,210,63,0.75)' }}
+              className="relative w-full max-w-[300px] aspect-[16/9] rounded-[14px] overflow-hidden"
+              style={{ border: '1.5px solid rgba(255,210,63,0.78)' }}
             >
-              <span className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] rounded-tl-[10px]" style={{ borderColor: '#FFD23F' }} />
-              <span className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] rounded-tr-[10px]" style={{ borderColor: '#FFD23F' }} />
-              <span className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] rounded-bl-[10px]" style={{ borderColor: '#FFD23F' }} />
-              <span className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] rounded-br-[10px]" style={{ borderColor: '#FFD23F' }} />
+              <span className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] rounded-tl-[11px]" style={{ borderColor: '#FFD23F' }} />
+              <span className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] rounded-tr-[11px]" style={{ borderColor: '#FFD23F' }} />
+              <span className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] rounded-bl-[11px]" style={{ borderColor: '#FFD23F' }} />
+              <span className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] rounded-br-[11px]" style={{ borderColor: '#FFD23F' }} />
               <div className="scan-line absolute inset-x-3 top-3 h-[2px]" style={{ background: '#6ED492' }} />
             </div>
           </div>
@@ -389,11 +331,12 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-[10px] text-[15px] font-semibold cursor-pointer"
+              disabled={scanningNow}
+              className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full text-[15px] font-bold border-2 border-[#2B2118] shadow-[0_3px_0_#000000] cursor-pointer disabled:opacity-70"
               style={{ background: 'var(--butter)', color: 'var(--ink)' }}
             >
-              <Camera size={17} />
-              Take photo instead
+              {scanningNow ? <span className="spinner" /> : <Camera size={17} strokeWidth={2.2} />}
+              {scanningNow ? 'Reading photo…' : 'Take photo'}
             </button>
           </div>
         )}
@@ -401,7 +344,7 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
 
       {/* Controls */}
       <div
-        className="px-5 pt-4 space-y-2.5 border-t shrink-0"
+        className="px-4 pt-4 space-y-2.5 border-t shrink-0"
         style={{
           background: '#1B1612',
           borderColor: 'rgba(255,255,255,0.12)',
@@ -415,16 +358,27 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
         )}
 
         {status === 'live' && (
-          <button
-            type="button"
-            onClick={handleScanNow}
-            disabled={scanningNow}
-            className="w-full h-12 rounded-[12px] font-semibold text-[15px] text-white inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
-            style={{ background: 'var(--brand)' }}
-          >
-            {scanningNow ? <span className="spinner" /> : <ScanBarcode size={18} strokeWidth={2} />}
-            {scanningNow ? 'Checking frame…' : 'Scan now'}
-          </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={handleScanNow}
+              disabled={scanningNow}
+              className="h-12 rounded-full font-bold text-[15px] inline-flex items-center justify-center gap-2 border-2 border-[#120E0B] shadow-[0_3px_0_#000000] active:translate-y-[2px] active:shadow-[0_1px_0_#000000] cursor-pointer disabled:opacity-70"
+              style={{ background: 'var(--butter)', color: 'var(--ink)' }}
+            >
+              {scanningNow ? <span className="spinner" /> : <ScanBarcode size={17} strokeWidth={2.2} />}
+              {scanningNow ? 'Checking…' : 'Scan now'}
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={scanningNow}
+              className="h-12 rounded-full font-bold text-[15px] inline-flex items-center justify-center gap-2 border-2 border-white/30 bg-white/10 text-white active:translate-y-[2px] cursor-pointer disabled:opacity-70"
+            >
+              <Camera size={17} strokeWidth={2.1} />
+              Take photo
+            </button>
+          </div>
         )}
 
         <button
@@ -434,10 +388,10 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
             stopCamera()
             onManualFallback()
           }}
-          className="w-full h-11 rounded-[12px] font-medium text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full h-11 rounded-full font-semibold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
           style={{
-            background: 'rgba(255,255,255,0.08)',
-            border: '1px solid rgba(255,255,255,0.2)',
+            background: 'rgba(255,255,255,0.06)',
+            border: '1.5px solid rgba(255,255,255,0.24)',
             color: '#FFFFFF',
           }}
         >
@@ -446,7 +400,7 @@ export default function BarcodeScanner({ onDetect, onClose, onManualFallback }) 
         </button>
 
         <p className="text-[11px] text-center m-0" style={{ color: 'rgba(255,255,255,0.58)' }}>
-          Supports EAN-13, EAN-8, UPC-A, and UPC-E. Runs locally on your device.
+          EAN-13, EAN-8, UPC-A, UPC-E · Decoded locally on your device.
         </p>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Clock, ScanBarcode, Search, User } from 'lucide-react'
+import { Camera, Clock, ScanBarcode, User } from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
 import { lookupProduct } from './lib/checkApi'
 import { resolveProductName, validateBarcode } from './lib/productParser'
@@ -9,23 +9,28 @@ import {
   recordHistoryEntry,
   removeHistoryEntry,
 } from './lib/historyStore'
-import { FORAGE_FRIDGE_URL, FORAGE_HOME_URL } from './lib/constants'
+import { FORAGE_FRIDGE_URL } from './lib/constants'
 import BrandWordmark from './components/ui/BrandMark'
+import Button from './components/ui/Button'
 import Toast from './components/ui/Toast'
+import PageBand from './components/layout/PageBand'
 import AuthView from './components/auth/AuthView'
 import ProductVerdict from './components/verdict/ProductVerdict'
 import AddToForageSheet from './components/verdict/AddToForageSheet'
 import HistoryTab from './components/history/HistoryTab'
 import ProfileTab from './components/profile/ProfileTab'
+import { normalizeNutriscore } from './lib/verdict'
 
-// Lazy-load scanner so barcode-detector/ponyfill never slows initial paint.
+// Lazy-load live scanner so barcode-detector/ponyfill never slows initial paint.
 const BarcodeScanner = lazy(() => import('./components/scanner/BarcodeScanner'))
 
-const TABS = [
-  { id: 'check', label: 'Check', Icon: ScanBarcode },
-  { id: 'history', label: 'History', Icon: Clock },
-  { id: 'profile', label: 'Profile', Icon: User },
-]
+const TAB_META = {
+  check: { id: 'check', label: 'Check', Icon: ScanBarcode, hue: '#1E6B3E', ink: '#FFFFFF' },
+  history: { id: 'history', label: 'History', Icon: Clock, hue: '#EA6A8E', ink: '#2B2118' },
+  profile: { id: 'profile', label: 'Profile', Icon: User, hue: '#FFD23F', ink: '#2B2118' },
+}
+
+const TABS = [TAB_META.check, TAB_META.history, TAB_META.profile]
 
 export default function App() {
   const { user, accessToken, loading: authLoading } = useAuth()
@@ -34,6 +39,8 @@ export default function App() {
   const [scannerOpen, setScannerOpen] = useState(false)
   const [manualCode, setManualCode] = useState('')
   const [manualError, setManualError] = useState('')
+  const [photoReading, setPhotoReading] = useState(false)
+  const [photoError, setPhotoError] = useState('')
 
   const [lookupState, setLookupState] = useState('idle') // idle | loading | found | not_found | error
   const [activeCode, setActiveCode] = useState('')
@@ -46,6 +53,7 @@ export default function App() {
   const [toast, setToast] = useState(null)
   const toastTimerRef = useRef(null)
   const manualInputRef = useRef(null)
+  const photoInputRef = useRef(null)
 
   const showToast = useCallback((next) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
@@ -63,12 +71,13 @@ export default function App() {
   const runLookup = useCallback(async (rawCode) => {
     const code = validateBarcode(rawCode)
     if (!code) {
-      setManualError('Enter an 8 to 14 digit EAN or UPC barcode.')
+      setManualError('Enter an 8–14 digit barcode.')
       return
     }
 
     setTab('check')
     setManualError('')
+    setPhotoError('')
     setActiveCode(code)
     setProduct(null)
     setErrorMessage('')
@@ -89,7 +98,7 @@ export default function App() {
     }
     if (result.status === 'invalid') {
       setLookupState('idle')
-      setManualError(result.message || 'Enter an 8 to 14 digit barcode.')
+      setManualError(result.message || 'Enter an 8–14 digit barcode.')
       return
     }
 
@@ -101,7 +110,7 @@ export default function App() {
     e.preventDefault()
     const code = validateBarcode(manualCode)
     if (!code) {
-      setManualError('Enter 8 to 14 digits from under the barcode.')
+      setManualError('Enter 8–14 digits from under the barcode.')
       return
     }
     setManualCode(code)
@@ -115,6 +124,7 @@ export default function App() {
     setCacheStatus('')
     setErrorMessage('')
     setManualError('')
+    setPhotoError('')
   }
 
   const handleOpenManual = () => {
@@ -124,18 +134,46 @@ export default function App() {
     setTimeout(() => manualInputRef.current?.focus(), 60)
   }
 
+  const handlePhotoSelected = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    setTab('check')
+    setPhotoError('')
+    setManualError('')
+    setLookupState('idle')
+    setPhotoReading(true)
+
+    try {
+      const { decodeBarcodeFile } = await import('./lib/barcodeDecoder')
+      const { code } = await decodeBarcodeFile(file)
+      if (!code) {
+        setPhotoError('No barcode found in that photo. Try sharper light, closer framing, or type the digits.')
+        return
+      }
+      setManualCode(code)
+      await runLookup(code)
+    } catch {
+      setPhotoError('Could not read a barcode from that photo. Try another shot or type the digits.')
+    } finally {
+      setPhotoReading(false)
+    }
+  }
+
   const handleHistorySelect = (savedProduct) => {
     setProduct(savedProduct)
     setActiveCode(savedProduct.code || '')
     setCacheStatus('history')
     setLookupState('found')
+    setPhotoError('')
     setTab('check')
   }
 
   if (authLoading) {
     return (
       <div className="min-h-screen grid place-items-center" style={{ background: 'var(--bg)' }}>
-        <span className="spinner" style={{ width: 22, height: 22, color: 'var(--brand)' }} aria-label="Loading Forage Check" />
+        <span className="spinner" style={{ width: 24, height: 24, color: 'var(--brand)' }} aria-label="Loading Forage Check" />
       </div>
     )
   }
@@ -144,12 +182,27 @@ export default function App() {
     return <AuthView />
   }
 
+  const activeHue = TAB_META[tab] ?? TAB_META.check
+  const userInitial = (user?.user_metadata?.full_name?.[0] || user?.email?.[0] || 'F').toUpperCase()
+
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
-      {/* Top header */}
+      {/* Hidden capture input shared by Check hero "Take photo" pill */}
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        aria-label="Take a photo of a barcode"
+        onChange={handlePhotoSelected}
+      />
+
+      {/* Clean white masthead */}
       <header
         className="sticky top-0 z-30 border-b"
-        style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
+        style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="max-w-lg mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <button
@@ -158,226 +211,258 @@ export default function App() {
             className="cursor-pointer bg-transparent border-0 p-0"
             aria-label="Forage Check home"
           >
-            <BrandWordmark size={26} />
+            <BrandWordmark size={28} />
           </button>
 
-          <a
-            href={FORAGE_HOME_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border hover:bg-[var(--bg-sunk)] transition-colors"
-            style={{ borderColor: 'var(--border)', color: 'var(--ink-muted)', background: 'var(--surface)' }}
+          <button
+            type="button"
+            onClick={() => setTab('profile')}
+            aria-label="Profile and settings"
+            className="w-[34px] h-[34px] rounded-full grid place-items-center font-bold text-sm border-2 cursor-pointer transition-colors duration-150"
+            style={{
+              background: activeHue.hue,
+              color: activeHue.ink,
+              borderColor: 'var(--ink)',
+            }}
           >
-            Forage
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
+            {userInitial}
+          </button>
         </div>
       </header>
 
-      {/* Main content */}
+      {/* Main area — edge-to-edge color band + breathable #FAFAF7 paper */}
       <main
-        className="flex-1 w-full max-w-lg mx-auto px-4 pt-5"
+        className="flex-1 w-full"
         style={{ paddingBottom: 'calc(5.75rem + env(safe-area-inset-bottom, 0px))' }}
       >
         {tab === 'check' && (
-          <div className="space-y-4">
-            {lookupState === 'idle' && (
-              <div className="space-y-3.5 fade-in">
-                <h1 className="text-[32px] pt-1" style={{ color: 'var(--ink)' }}>
-                  Check a label
-                </h1>
-
-                {/* Primary scan card */}
-                <section className="hairline-card p-5 space-y-4">
-                  <button
+          <div className="fade-in">
+            <PageBand
+              bg="#1E6B3E"
+              ink="#FFFFFF"
+              title="Check a label"
+              subtitle="Nutri-Score, NOVA, and factual label flags."
+              actions={
+                <>
+                  <Button
                     type="button"
-                    onClick={() => setScannerOpen(true)}
-                    aria-label="Open barcode scanner"
-                    className="w-full h-[148px] rounded-[12px] border flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors hover:brightness-[0.98]"
-                    style={{ background: 'var(--butter-tint)', borderColor: 'var(--border)' }}
-                  >
-                    <div className="relative w-36 h-[74px] flex items-center justify-center" aria-hidden="true">
-                      <span className="absolute top-0 left-0 w-4 h-4 border-t-[2.5px] border-l-[2.5px] rounded-tl-[5px]" style={{ borderColor: 'var(--ink)' }} />
-                      <span className="absolute top-0 right-0 w-4 h-4 border-t-[2.5px] border-r-[2.5px] rounded-tr-[5px]" style={{ borderColor: 'var(--ink)' }} />
-                      <span className="absolute bottom-0 left-0 w-4 h-4 border-b-[2.5px] border-l-[2.5px] rounded-bl-[5px]" style={{ borderColor: 'var(--ink)' }} />
-                      <span className="absolute bottom-0 right-0 w-4 h-4 border-b-[2.5px] border-r-[2.5px] rounded-br-[5px]" style={{ borderColor: 'var(--ink)' }} />
-                      <div className="flex items-stretch gap-[3px] h-9" style={{ color: 'var(--ink)' }}>
-                        <span className="w-[2px] rounded-full bg-current" />
-                        <span className="w-[1px] rounded-full bg-current opacity-80" />
-                        <span className="w-[3px] rounded-full bg-current" />
-                        <span className="w-[1.5px] rounded-full bg-current opacity-70" />
-                        <span className="w-[2px] rounded-full bg-current" />
-                        <span className="w-[4px] rounded-full bg-current" />
-                        <span className="w-[1px] rounded-full bg-current opacity-80" />
-                        <span className="w-[2.5px] rounded-full bg-current" />
-                        <span className="w-[1.5px] rounded-full bg-current opacity-70" />
-                        <span className="w-[3px] rounded-full bg-current" />
-                        <span className="w-[1px] rounded-full bg-current opacity-80" />
-                        <span className="w-[2px] rounded-full bg-current" />
-                      </div>
-                      <span
-                        className="absolute inset-x-3 top-1/2 -translate-y-1/2 h-[2px] rounded-full"
-                        style={{ background: 'var(--brand)' }}
-                      />
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setScannerOpen(true)}
-                    className="w-full h-12 rounded-[12px] font-semibold text-[15px] text-white inline-flex items-center justify-center gap-2 transition-colors hover:brightness-95 cursor-pointer"
-                    style={{ background: 'var(--brand)' }}
-                  >
-                    <ScanBarcode size={18} strokeWidth={2.1} />
-                    Scan barcode
-                  </button>
-                </section>
-
-                {/* Flat inline manual barcode entry */}
-                <form onSubmit={handleManualSubmit} className="space-y-1.5">
-                  <div className="flex gap-2">
-                    <input
-                      ref={manualInputRef}
-                      id="barcode-input"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-label="Type barcode manually"
-                      placeholder="Type barcode (8–14 digits)"
-                      value={manualCode}
-                      onChange={(e) => {
-                        setManualCode(e.target.value)
-                        if (manualError) setManualError('')
-                      }}
-                      className="flex-1 min-w-0 h-11 px-3.5 rounded-[10px] border text-[15px] font-mono outline-none focus:border-[var(--ink)] transition-colors"
-                      style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
-                    />
-                    <button
-                      type="submit"
-                      disabled={!manualCode.trim()}
-                      className="px-4 h-11 rounded-[10px] border font-semibold text-sm inline-flex items-center gap-1.5 shrink-0 hover:bg-[var(--bg-sunk)] transition-colors cursor-pointer disabled:opacity-50"
-                      style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
-                    >
-                      <Search size={15} />
-                      Check
-                    </button>
-                  </div>
-                  {manualError && (
-                    <p role="alert" className="text-xs px-1 m-0" style={{ color: 'var(--danger)' }}>
-                      {manualError}
-                    </p>
-                  )}
-                </form>
-
-                {/* Recent quick strip */}
-                {history.length > 0 && (
-                  <div className="pt-1 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-semibold uppercase tracking-wider m-0" style={{ color: 'var(--ink-muted)' }}>
-                        Recent
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setTab('history')}
-                        className="text-xs font-semibold cursor-pointer"
-                        style={{ color: 'var(--brand)' }}
-                      >
-                        See all
-                      </button>
-                    </div>
-                    <div className="space-y-1.5">
-                      {history.slice(0, 3).map((entry) => (
-                        <button
-                          key={entry.code}
-                          type="button"
-                          onClick={() => handleHistorySelect(entry.product)}
-                          className="hairline-card w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--bg)] cursor-pointer"
-                        >
-                          <span className="text-sm font-medium truncate" style={{ color: 'var(--ink)' }}>
-                            {resolveProductName(entry.product) || entry.product?.product_name || entry.code}
-                          </span>
-                          <span className="font-mono text-[11px] shrink-0" style={{ color: 'var(--ink-muted)' }}>
-                            {entry.code}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <p className="text-[11px] text-center pt-1 m-0 truncate" style={{ color: 'var(--ink-muted)' }}>
-                  Data via Open Food Facts (ODbL) · Verify physical package.
-                </p>
-              </div>
-            )}
-
-            {lookupState === 'loading' && (
-              <section className="hairline-card p-10 text-center space-y-3 fade-in" role="status">
-                <span className="spinner mx-auto" style={{ width: 22, height: 22, color: 'var(--brand)' }} />
-                <p className="text-[15px] font-medium m-0" style={{ color: 'var(--ink)' }}>
-                  Looking up label…
-                </p>
-                {activeCode && (
-                  <p className="text-xs font-mono m-0" style={{ color: 'var(--ink-muted)' }}>
-                    {activeCode}
-                  </p>
-                )}
-              </section>
-            )}
-
-            {lookupState === 'found' && product && (
-              <ProductVerdict
-                product={product}
-                cacheStatus={cacheStatus}
-                onAddToForage={() => setSheetOpen(true)}
-                onScanAnother={() => {
-                  handleReset()
-                  setScannerOpen(true)
-                }}
-              />
-            )}
-
-            {(lookupState === 'not_found' || lookupState === 'error') && (
-              <section className="hairline-card p-6 text-center space-y-4 fade-in" role="status">
-                <h2 className="text-[24px]" style={{ color: 'var(--ink)' }}>
-                  {lookupState === 'not_found' ? 'No label found' : 'Lookup unavailable'}
-                </h2>
-                <p className="text-sm leading-relaxed m-0" style={{ color: 'var(--ink-muted)' }}>
-                  {lookupState === 'not_found' ? (
-                    <>
-                      Open Food Facts does not have an entry yet for{' '}
-                      <span className="font-mono font-semibold" style={{ color: 'var(--ink)' }}>
-                        {activeCode}
-                      </span>
-                      .
-                    </>
-                  ) : (
-                    errorMessage
-                  )}
-                </p>
-                <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
+                    variant="accent"
+                    size="md"
                     onClick={() => {
-                      handleReset()
+                      setPhotoError('')
                       setScannerOpen(true)
                     }}
-                    className="w-full h-11 rounded-[10px] font-semibold text-sm text-white cursor-pointer"
-                    style={{ background: 'var(--brand)' }}
                   >
-                    Scan another barcode
-                  </button>
-                  <button
+                    Scan barcode
+                  </Button>
+                  <Button
                     type="button"
-                    onClick={handleOpenManual}
-                    className="w-full h-11 rounded-[10px] border font-semibold text-sm hover:bg-[var(--bg-sunk)] cursor-pointer"
-                    style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+                    variant="secondary"
+                    size="md"
+                    loading={photoReading}
+                    onClick={() => photoInputRef.current?.click()}
                   >
-                    Type barcode manually
-                  </button>
-                </div>
-              </section>
-            )}
+                    <Camera size={16} strokeWidth={2.2} />
+                    Take photo
+                  </Button>
+                </>
+              }
+            />
+
+            <div className="max-w-lg mx-auto px-4 pt-5 space-y-5">
+              {lookupState === 'idle' && (
+                <>
+                  {photoReading && (
+                    <div
+                      role="status"
+                      className="flex items-center gap-3 py-3 border-b"
+                      style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+                    >
+                      <span className="spinner" style={{ color: 'var(--brand)' }} />
+                      <span className="text-sm font-medium">Reading barcode from photo…</span>
+                    </div>
+                  )}
+
+                  {photoError && (
+                    <p
+                      role="alert"
+                      className="text-sm font-medium rounded-[14px] border-2 px-4 py-3 m-0"
+                      style={{
+                        background: 'var(--danger-tint)',
+                        borderColor: 'var(--ink)',
+                        color: 'var(--danger)',
+                      }}
+                    >
+                      {photoError}
+                    </p>
+                  )}
+
+                  {/* Full-pill manual barcode input + tactile Check pill */}
+                  <form onSubmit={handleManualSubmit} className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        ref={manualInputRef}
+                        id="barcode-input"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        aria-label="8–14 digit barcode"
+                        placeholder="8–14 digit barcode"
+                        value={manualCode}
+                        onChange={(e) => {
+                          setManualCode(e.target.value)
+                          if (manualError) setManualError('')
+                        }}
+                        className="flex-1 min-w-0 h-11 px-4 rounded-full border-2 text-[15px] font-mono outline-none transition-shadow focus:ring-[3px] focus:ring-[var(--butter)]"
+                        style={{
+                          background: 'var(--surface)',
+                          borderColor: 'var(--ink)',
+                          color: 'var(--ink)',
+                        }}
+                      />
+                      <Button
+                        type="submit"
+                        variant="secondary"
+                        size="md"
+                        className="h-11 px-5 shrink-0"
+                        disabled={!manualCode.trim()}
+                      >
+                        Check
+                      </Button>
+                    </div>
+                    {manualError && (
+                      <p role="alert" className="text-xs font-medium px-3 m-0" style={{ color: 'var(--danger)' }}>
+                        {manualError}
+                      </p>
+                    )}
+                  </form>
+
+                  {/* Recent quick list directly on paper */}
+                  {history.length > 0 && (
+                    <section className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h2
+                          className="text-[12px] font-bold uppercase tracking-wider m-0"
+                          style={{ fontFamily: 'var(--font-body)', color: 'var(--ink-muted)' }}
+                        >
+                          Recent scans
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => setTab('history')}
+                          className="text-xs font-bold underline underline-offset-2 cursor-pointer"
+                          style={{ color: 'var(--ink)' }}
+                        >
+                          See all
+                        </button>
+                      </div>
+                      <ul className="list-none p-0 m-0 border-t" style={{ borderColor: 'var(--border)' }}>
+                        {history.slice(0, 3).map((entry) => {
+                          const score = normalizeNutriscore(entry.product?.nutriscore_grade)
+                          const title = resolveProductName(entry.product) || entry.product?.product_name || entry.code
+                          return (
+                            <li key={entry.code} className="border-b" style={{ borderColor: 'var(--border)' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleHistorySelect(entry.product)}
+                                className="w-full py-3 flex items-center gap-3 text-left hover:bg-[var(--bg-sunk)]/60 transition-colors cursor-pointer px-1"
+                              >
+                                <span
+                                  className="w-7 h-7 rounded-[7px] grid place-items-center text-xs font-bold shrink-0 border-[1.5px]"
+                                  style={{
+                                    background: score.grade ? score.color : 'var(--bg-sunk)',
+                                    color: score.grade === 'c' ? '#2B2118' : score.grade ? '#FFFFFF' : 'var(--ink-muted)',
+                                    borderColor: 'var(--ink)',
+                                  }}
+                                >
+                                  {score.label}
+                                </span>
+                                <span className="text-[15px] font-semibold truncate flex-1" style={{ color: 'var(--ink)' }}>
+                                  {title}
+                                </span>
+                                <span className="font-mono text-[11px] shrink-0" style={{ color: 'var(--ink-muted)' }}>
+                                  {entry.code}
+                                </span>
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </section>
+                  )}
+
+                  <p className="text-[11px] text-center m-0 pt-2" style={{ color: 'var(--ink-muted)' }}>
+                    Data via Open Food Facts (ODbL) · Verify physical package.
+                  </p>
+                </>
+              )}
+
+              {lookupState === 'loading' && (
+                <section className="py-12 text-center space-y-3 fade-in" role="status">
+                  <span className="spinner mx-auto" style={{ width: 24, height: 24, color: 'var(--brand)' }} />
+                  <p className="text-[16px] font-semibold m-0" style={{ color: 'var(--ink)' }}>
+                    Looking up label…
+                  </p>
+                  {activeCode && (
+                    <p className="text-xs font-mono m-0" style={{ color: 'var(--ink-muted)' }}>
+                      {activeCode}
+                    </p>
+                  )}
+                </section>
+              )}
+
+              {lookupState === 'found' && product && (
+                <ProductVerdict
+                  product={product}
+                  cacheStatus={cacheStatus}
+                  onAddToForage={() => setSheetOpen(true)}
+                  onScanAnother={() => {
+                    handleReset()
+                    setScannerOpen(true)
+                  }}
+                />
+              )}
+
+              {(lookupState === 'not_found' || lookupState === 'error') && (
+                <section className="tactile-card p-6 text-center space-y-4 fade-in" role="status">
+                  <h2 className="text-[26px]" style={{ color: 'var(--ink)' }}>
+                    {lookupState === 'not_found' ? 'No label found' : 'Lookup unavailable'}
+                  </h2>
+                  <p className="text-sm leading-relaxed m-0" style={{ color: 'var(--ink-muted)' }}>
+                    {lookupState === 'not_found' ? (
+                      <>
+                        Open Food Facts does not have an entry yet for{' '}
+                        <span className="font-mono font-semibold" style={{ color: 'var(--ink)' }}>
+                          {activeCode}
+                        </span>
+                        .
+                      </>
+                    ) : (
+                      errorMessage
+                    )}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2.5">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => {
+                        handleReset()
+                        setScannerOpen(true)
+                      }}
+                    >
+                      Scan another
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={handleOpenManual}
+                    >
+                      Type barcode
+                    </Button>
+                  </div>
+                </section>
+              )}
+            </div>
           </div>
         )}
 
@@ -410,18 +495,18 @@ export default function App() {
         )}
       </main>
 
-      {/* Bottom navigation (3 tabs: Check, History, Profile) */}
+      {/* Bottom navigation — exact parity with Forage's tactile tab bar */}
       <nav
         aria-label="Main navigation"
-        className="fixed bottom-0 inset-x-0 z-30 border-t"
+        className="fixed bottom-0 inset-x-0 z-30 border-t-2"
         style={{
-          background: 'var(--surface)',
-          borderColor: 'var(--border)',
+          background: 'var(--bg)',
+          borderColor: 'var(--ink)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >
-        <div className="max-w-lg mx-auto grid grid-cols-3 h-[64px]">
-          {TABS.map(({ id, label, Icon }) => {
+        <div className="max-w-lg mx-auto grid grid-cols-3">
+          {TABS.map(({ id, label, Icon, hue }) => {
             const active = tab === id
             return (
               <button
@@ -429,16 +514,22 @@ export default function App() {
                 type="button"
                 onClick={() => setTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-150 cursor-pointer"
-                style={{ color: active ? 'var(--brand)' : 'var(--ink-muted)' }}
+                className="relative flex flex-col items-center gap-0.5 pt-3 pb-2.5 text-[11px] cursor-pointer"
+                style={{
+                  color: active ? 'var(--ink)' : 'var(--ink-muted)',
+                  fontWeight: active ? 700 : 600,
+                }}
               >
                 <span
-                  className="inline-flex items-center justify-center px-4 py-1 rounded-full transition-colors duration-150"
-                  style={{ background: active ? 'var(--brand-tint)' : 'transparent' }}
-                >
-                  <Icon size={19} strokeWidth={active ? 2.2 : 1.75} />
-                </span>
-                <span className="leading-none">{label}</span>
+                  className="absolute -top-[2px] h-[5px] w-12 rounded-b-[3px]"
+                  style={{
+                    background: active ? hue : 'transparent',
+                    boxShadow: active ? 'inset 0 0 0 1.5px var(--ink)' : 'none',
+                  }}
+                  aria-hidden="true"
+                />
+                <Icon size={20} strokeWidth={active ? 2.25 : 1.75} />
+                {label}
               </button>
             )
           })}
@@ -450,7 +541,7 @@ export default function App() {
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 grid place-items-center" style={{ background: '#1B1612', color: '#FFFFFF' }}>
-              <span className="spinner" style={{ width: 22, height: 22, color: 'var(--butter)' }} />
+              <span className="spinner" style={{ width: 24, height: 24, color: 'var(--butter)' }} />
             </div>
           }
         >

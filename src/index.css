@@ -2,7 +2,8 @@
 
 /*
   Forage Check design tokens — matched verbatim to Forage (forages.cv).
-  Flat, crisp 1px #E0DDD0 hairline cards on warm paper with calm micro-interactions.
+  Warm paper, full-bleed color-blocked section bands, 2px #2B2118 tactile pills
+  with crisp solid press offsets (zero blurry shadows).
 */
 :root {
   --font-display: 'Young Serif', Georgia, 'Times New Roman', serif;
@@ -73,8 +74,8 @@
   h1, h2, h3 {
     font-family: var(--font-display);
     font-weight: 400;
-    letter-spacing: -0.01em;
-    line-height: 1.15;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
     margin: 0;
   }
 
@@ -91,17 +92,17 @@
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 
-.hairline-card {
+.tactile-card {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 3px 0 rgba(43, 33, 24, 0.14);
 }
 
 .fade-in {
-  animation: fadeIn 0.18s ease backwards;
+  animation: fadeIn 0.16s ease backwards;
 }
 
 @keyframes fadeIn {
@@ -124,7 +125,7 @@
   flex-shrink: 0;
 }
 
-/* Subtle sheet fade/settle for Add-to-Forage confirmation */
+/* Subtle sheet settle for Add-to-Forage confirmation */
 .sheet-enter {
   animation: sheetFade 0.2s ease-out backwards;
 }
