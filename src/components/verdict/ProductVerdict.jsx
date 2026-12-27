@@ -3,6 +3,9 @@ import { ArrowLeft, Camera, ChevronDown, Plus, RotateCcw } from 'lucide-react'
 import { buildProductSummary } from '../../lib/verdict'
 import { OPEN_FOOD_FACTS_URL } from '../../lib/constants'
 import Button from '../ui/Button'
+import ScaleInfoSheet from '../ui/ScaleInfoSheet'
+import NutriScoreGauge from './NutriScoreGauge'
+import NovaMeter from './NovaMeter'
 
 const FLAG_STYLES = {
   good: { background: 'var(--brand-tint)', borderColor: 'var(--brand)', color: 'var(--brand)' },
@@ -10,14 +13,6 @@ const FLAG_STYLES = {
   warn: { background: 'var(--danger-tint)', borderColor: 'var(--danger)', color: 'var(--danger)' },
   neutral: { background: 'var(--bg-sunk)', borderColor: 'var(--border)', color: 'var(--ink)' },
 }
-
-const NUTRI_GRADES = [
-  { key: 'a', label: 'A', color: '#1E6B3E', text: '#FFFFFF' },
-  { key: 'b', label: 'B', color: '#5A9A3E', text: '#FFFFFF' },
-  { key: 'c', label: 'C', color: '#E6B800', text: '#2B2118' },
-  { key: 'd', label: 'D', color: '#F28A1E', text: '#2B2118' },
-  { key: 'e', label: 'E', color: '#D8321F', text: '#FFFFFF' },
-]
 
 export default function ProductVerdict({
   product,
@@ -31,9 +26,9 @@ export default function ProductVerdict({
   const [imgFailed, setImgFailed] = useState(false)
   const [showIngredients, setShowIngredients] = useState(false)
   const [showAdditives, setShowAdditives] = useState(false)
+  const [infoScale, setInfoScale] = useState(null)
 
   const summary = buildProductSummary(product)
-  const novaToneStyle = FLAG_STYLES[summary.nova.tone] ?? FLAG_STYLES.neutral
   // Drop duplicate "N additives listed" chip when the collapsible Additives row below covers it.
   const visibleFlags = summary.additives.length > 0
     ? summary.flags.filter((f) => f.id !== 'additives-listed')
@@ -113,65 +108,29 @@ export default function ProductVerdict({
         </div>
       </div>
 
-      {/* Unified Nutri-Score & NOVA summary strip */}
+      {/* Unified animated Nutri-Score arc gauge & NOVA ascending meter */}
       <section
-        className="grid grid-cols-[1fr_auto] items-center gap-4 py-3.5 border-t border-b"
+        className="flex items-end justify-between gap-3 py-2.5 border-t border-b"
         style={{ borderColor: 'var(--border)' }}
         aria-label="Summary scores"
       >
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider m-0 mb-1.5" style={{ color: 'var(--ink-muted)' }}>
-            Nutri-Score
-          </p>
-          <div
-            className="inline-flex items-center gap-1"
-            role="img"
-            aria-label={summary.nutriscore.grade ? `Nutri-Score ${summary.nutriscore.label}` : 'Nutri-Score not available'}
-          >
-            {NUTRI_GRADES.map((g) => {
-              const active = summary.nutriscore.grade === g.key
-              return (
-                <span
-                  key={g.key}
-                  className="inline-grid place-items-center font-bold"
-                  style={{
-                    width: active ? 32 : 24,
-                    height: active ? 32 : 24,
-                    borderRadius: 7,
-                    background: active ? g.color : 'var(--bg-sunk)',
-                    color: active ? g.text : 'var(--ink-muted)',
-                    border: active ? '2px solid var(--ink)' : '1px solid var(--border)',
-                    boxShadow: active ? '0 2px 0 var(--ink)' : 'none',
-                    fontSize: active ? 15 : 11,
-                    opacity: active || !summary.nutriscore.grade ? 1 : 0.65,
-                  }}
-                >
-                  {g.label}
-                </span>
-              )
-            })}
-            {!summary.nutriscore.grade && (
-              <span className="text-xs ml-1.5" style={{ color: 'var(--ink-muted)' }}>
-                Not rated
-              </span>
-            )}
-          </div>
+        <div className="min-w-0 flex-1 flex justify-center sm:justify-start">
+          <NutriScoreGauge
+            key={summary.code}
+            grade={summary.nutriscore.grade}
+            onInfo={() => setInfoScale('nutriscore')}
+          />
         </div>
 
-        <div className="pl-4 border-l text-right max-w-[155px]" style={{ borderColor: 'var(--border)' }}>
-          <p className="text-[11px] font-bold uppercase tracking-wider m-0 mb-1.5" style={{ color: 'var(--ink-muted)' }}>
-            Processing
-          </p>
-          <span
-            className="inline-flex items-center px-2.5 py-0.5 rounded-full border-[1.5px] text-xs font-bold"
-            style={novaToneStyle}
-            title={summary.nova.label}
-          >
-            {summary.nova.shortLabel}
-          </span>
-          <p className="text-[11px] leading-tight m-0 mt-1" style={{ color: 'var(--ink-muted)' }}>
-            {summary.nova.label}
-          </p>
+        <div
+          className="pl-3 border-l shrink-0 flex justify-center min-w-[104px]"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <NovaMeter
+            key={summary.code}
+            nova={summary.nova}
+            onInfo={() => setInfoScale('nova')}
+          />
         </div>
       </section>
 
@@ -336,6 +295,8 @@ export default function ProductVerdict({
         </a>{' '}
         (ODbL). Informational only—always check the physical package for allergies and dietary needs.
       </p>
+
+      <ScaleInfoSheet scale={infoScale} onClose={() => setInfoScale(null)} />
     </div>
   )
 }

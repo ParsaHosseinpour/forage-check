@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Download, LogOut, Trash2 } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Download, LogOut, Trash2 } from 'lucide-react'
 import { signOut } from '../../lib/supabase'
 import { FORAGE_FRIDGE_URL, FORAGE_HOME_URL, FORAGE_PRIVACY_URL, OPEN_FOOD_FACTS_URL } from '../../lib/constants'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
 import { computeScanStats } from '../../lib/scanStats'
+import { SCALE_INFO } from '../../lib/scaleInfo'
 import PageBand from '../layout/PageBand'
 import Button from '../ui/Button'
 
@@ -17,6 +18,7 @@ const FLAG_DOT_COLORS = {
 export default function ProfileTab({ user, entries = [], onClearHistory, onError }) {
   const [signingOut, setSigningOut] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
+  const [openScale, setOpenScale] = useState(null) // null | 'nutriscore' | 'nova'
   const { canInstall, installed, isIos, install } = useInstallPrompt()
 
   const historyCount = entries.length
@@ -218,6 +220,65 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
           <p className="text-[11px] m-0" style={{ color: 'var(--ink-muted)' }}>
             Calculated locally in your browser — never sent to a server.
           </p>
+        </section>
+
+        {/* How labels work — closed by default */}
+        <section aria-label="How labels work" className="space-y-2">
+          <h2 className="text-[20px]" style={{ color: 'var(--ink)' }}>How labels work</h2>
+          <div className="border-t border-b" style={{ borderColor: 'var(--border)' }}>
+            {['nutriscore', 'nova'].map((key, idx) => {
+              const info = SCALE_INFO[key]
+              const isOpen = openScale === key
+              return (
+                <div
+                  key={key}
+                  className={idx === 0 ? 'border-b' : ''}
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenScale((cur) => (cur === key ? null : key))}
+                    aria-expanded={isOpen}
+                    className="w-full flex items-center justify-between py-3 px-1 text-left cursor-pointer"
+                  >
+                    <span className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
+                      {info.title}
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      style={{
+                        color: 'var(--ink)',
+                        transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.15s ease',
+                      }}
+                    />
+                  </button>
+                  {isOpen && (
+                    <div className="px-1 pb-3.5 space-y-2.5 fade-in">
+                      <p className="text-[13px] leading-relaxed m-0" style={{ color: 'var(--ink-muted)' }}>
+                        {info.description}
+                      </p>
+                      <ul className="list-none p-0 m-0 space-y-1.5">
+                        {info.legend.map((item) => (
+                          <li key={item.key} className="flex items-center gap-2 text-xs">
+                            <span
+                              className="w-5 h-5 rounded-[5px] grid place-items-center text-[10px] font-bold shrink-0 border-[1.5px]"
+                              style={{ background: item.bg, color: item.fg, borderColor: 'var(--ink)' }}
+                            >
+                              {item.badge}
+                            </span>
+                            <span className="font-medium" style={{ color: 'var(--ink)' }}>
+                              {item.label}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         </section>
 
         {/* Clean open links directly on #FAFAF7 paper */}

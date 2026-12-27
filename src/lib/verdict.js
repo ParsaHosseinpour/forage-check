@@ -1,18 +1,18 @@
 import { resolveProductName } from './productParser.js'
 
 const NUTRISCORE_META = {
-  a: { grade: 'a', label: 'A', color: '#1E6B3E', tint: '#E6F2EA', ink: '#1E6B3E' },
-  b: { grade: 'b', label: 'B', color: '#5A9A3E', tint: '#EEF6E8', ink: '#3B6E24' },
-  c: { grade: 'c', label: 'C', color: '#E6B800', tint: '#FFF5CC', ink: '#5C4600' },
-  d: { grade: 'd', label: 'D', color: '#F28A1E', tint: '#FDEBD7', ink: '#B85408' },
-  e: { grade: 'e', label: 'E', color: '#D8321F', tint: '#FCE8E6', ink: '#B3261E' },
+  a: { grade: 'a', label: 'A', color: '#1E6B3E', tint: '#E6F2EA', ink: '#1E6B3E', text: '#FFFFFF' },
+  b: { grade: 'b', label: 'B', color: '#6DA843', tint: '#EEF6E8', ink: '#3B6E24', text: '#FFFFFF' },
+  c: { grade: 'c', label: 'C', color: '#FFD23F', tint: '#FFF5CC', ink: '#5C4600', text: '#2B2118' },
+  d: { grade: 'd', label: 'D', color: '#F28A1E', tint: '#FDEBD7', ink: '#B85408', text: '#2B2118' },
+  e: { grade: 'e', label: 'E', color: '#D8321F', tint: '#FCE8E6', ink: '#B3261E', text: '#FFFFFF' },
 }
 
 const NOVA_META = {
-  1: { group: 1, shortLabel: 'NOVA 1', label: 'Unprocessed or minimally processed', tone: 'good' },
-  2: { group: 2, shortLabel: 'NOVA 2', label: 'Processed culinary ingredient', tone: 'good' },
-  3: { group: 3, shortLabel: 'NOVA 3', label: 'Processed food', tone: 'moderate' },
-  4: { group: 4, shortLabel: 'NOVA 4', label: 'Ultra-processed food', tone: 'warn' },
+  1: { group: 1, shortLabel: 'NOVA 1', name: 'Unprocessed', label: 'Unprocessed or minimally processed', tone: 'good', color: '#1E6B3E' },
+  2: { group: 2, shortLabel: 'NOVA 2', name: 'Culinary ingredient', label: 'Processed culinary ingredient', tone: 'good', color: '#FFD23F' },
+  3: { group: 3, shortLabel: 'NOVA 3', name: 'Processed', label: 'Processed food', tone: 'moderate', color: '#F28A1E' },
+  4: { group: 4, shortLabel: 'NOVA 4', name: 'Ultra-processed', label: 'Ultra-processed food', tone: 'warn', color: '#D8321F' },
 }
 
 const DRINK_TAG_RE = /^en:(?:.*-(?:beverages|drinks|juices|nectars|sodas|waters|milks|teas|coffees|smoothies|shakes)|beverages|waters|juices|nectars|sodas|soft-drinks|fruit-juices|plant-based-beverages|milks|teas|coffees|energy-drinks|sports-drinks)$/i
@@ -40,13 +40,13 @@ export function normalizeNutriscore(raw) {
 /** Normalize NOVA processing group (`1`..`4` or null). */
 export function normalizeNova(raw) {
   if (raw === null || raw === undefined || raw === '') {
-    return { group: null, shortLabel: 'NOVA —', label: 'Processing group unavailable', tone: 'neutral' }
+    return { group: null, shortLabel: 'NOVA —', name: 'Unavailable', label: 'Processing group unavailable', tone: 'neutral', color: '#EFEDE4' }
   }
   const group = Number(raw)
   if (!Number.isInteger(group)) {
-    return { group: null, shortLabel: 'NOVA —', label: 'Processing group unavailable', tone: 'neutral' }
+    return { group: null, shortLabel: 'NOVA —', name: 'Unavailable', label: 'Processing group unavailable', tone: 'neutral', color: '#EFEDE4' }
   }
-  return NOVA_META[group] ?? { group: null, shortLabel: 'NOVA —', label: 'Processing group unavailable', tone: 'neutral' }
+  return NOVA_META[group] ?? { group: null, shortLabel: 'NOVA —', name: 'Unavailable', label: 'Processing group unavailable', tone: 'neutral', color: '#EFEDE4' }
 }
 
 /** Detect beverages so objective sugar/fat/salt thresholds apply per 100 ml. */

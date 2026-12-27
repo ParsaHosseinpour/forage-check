@@ -59,6 +59,18 @@ export default function HistoryTab({ entries, onSelect, onRemove, onClear, onSca
             {entries.map((entry) => {
               const nova = normalizeNova(entry.product?.nova_group)
               const title = resolveProductName(entry.product) || entry.product?.product_name || entry.code
+              const rawBrand = String(entry.product?.brands ?? '').trim()
+              const brandDistinct = rawBrand && rawBrand.toLowerCase() !== title.toLowerCase() ? rawBrand : ''
+              const timestamp = formatRelativeTime(entry.scannedAt)
+              const meta = [
+                brandDistinct,
+                entry.product?.quantity,
+                nova.group ? nova.shortLabel : null,
+                entry.addedToForage ? 'In Forage' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+
               return (
                 <li
                   key={entry.code}
@@ -73,20 +85,24 @@ export default function HistoryTab({ entries, onSelect, onRemove, onClear, onSca
                     <ProductThumb entry={entry} size={48} />
 
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-semibold truncate m-0" style={{ color: 'var(--ink)' }}>
-                        {title}
-                      </p>
-                      <p className="text-xs truncate m-0 mt-0.5" style={{ color: 'var(--ink-muted)' }}>
-                        {[
-                          entry.product?.brands,
-                          entry.product?.quantity,
-                          nova.group ? nova.shortLabel : null,
-                          entry.addedToForage ? 'In Forage' : null,
-                          formatRelativeTime(entry.scannedAt),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-[15px] font-semibold truncate m-0 flex-1 min-w-0" style={{ color: 'var(--ink)' }}>
+                          {title}
+                        </p>
+                        {timestamp && (
+                          <span
+                            className="text-[11px] font-medium shrink-0 whitespace-nowrap tabular-nums"
+                            style={{ color: 'var(--ink-muted)' }}
+                          >
+                            {timestamp}
+                          </span>
+                        )}
+                      </div>
+                      {meta && (
+                        <p className="text-xs truncate m-0 mt-0.5" style={{ color: 'var(--ink-muted)' }}>
+                          {meta}
+                        </p>
+                      )}
                     </div>
                   </button>
 

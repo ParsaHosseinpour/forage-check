@@ -2,8 +2,8 @@ import { getFactualFlags, normalizeNova, normalizeNutriscore } from './verdict.j
 
 const NUTRI_ORDER = [
   { grade: 'a', label: 'A', color: '#1E6B3E' },
-  { grade: 'b', label: 'B', color: '#5A9A3E' },
-  { grade: 'c', label: 'C', color: '#E6B800' },
+  { grade: 'b', label: 'B', color: '#6DA843' },
+  { grade: 'c', label: 'C', color: '#FFD23F' },
   { grade: 'd', label: 'D', color: '#F28A1E' },
   { grade: 'e', label: 'E', color: '#D8321F' },
 ]
