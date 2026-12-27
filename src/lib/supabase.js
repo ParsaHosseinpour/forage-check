@@ -6,11 +6,19 @@ export const supabase = createClient(
   SUPABASE_ANON_KEY || 'not-configured',
 )
 
-export const signIn = (email, password) =>
-  supabase.auth.signInWithPassword({ email, password })
+export const signIn = (email, password, captchaToken) =>
+  supabase.auth.signInWithPassword({
+    email,
+    password,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
+  })
 
-export const signUp = (email, password) =>
-  supabase.auth.signUp({ email, password })
+export const signUp = (email, password, captchaToken) =>
+  supabase.auth.signUp({
+    email,
+    password,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
+  })
 
 export const signInWithGoogle = () =>
   supabase.auth.signInWithOAuth({
@@ -24,17 +32,19 @@ export const signInWithGoogle = () =>
 // or OAuth 2.1 MCP grants sharing the same Supabase Auth account.
 export const signOut = () => supabase.auth.signOut({ scope: 'local' })
 
-export const requestPasswordReset = (email) =>
+export const requestPasswordReset = (email, captchaToken) =>
   supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${window.location.origin}/`,
+    ...(captchaToken ? { captchaToken } : {}),
   })
 
-export const resendConfirmationEmail = (email) =>
+export const resendConfirmationEmail = (email, captchaToken) =>
   supabase.auth.resend({
     type: 'signup',
     email,
     options: {
       emailRedirectTo: `${window.location.origin}/`,
+      ...(captchaToken ? { captchaToken } : {}),
     },
   })
 

@@ -9,6 +9,7 @@ import {
 } from '../../lib/supabase'
 import { FORAGE_HOME_URL, FORAGE_PRIVACY_URL } from '../../lib/constants'
 import BrandWordmark from '../ui/BrandMark'
+import TurnstileWidget from './TurnstileWidget'
 
 function GoogleIcon() {
   return (
@@ -31,6 +32,21 @@ export default function AuthView() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [showResend, setShowResend] = useState(false)
+  // Cloudflare Turnstile (active when VITE_TURNSTILE_SITE_KEY is configured)
+  const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim()
+  const [captchaToken, setCaptchaToken] = useState('')
+  const [captchaReset, setCaptchaReset] = useState(0)
+
+  const formatAuthError = (err) => {
+    const msg = err?.message || 'Could not complete sign in. Please try again.'
+    if (err?.status === 429 || /rate limit|too many requests|for security purposes/i.test(msg)) {
+      return 'Too many attempts — please wait a minute before trying again.'
+    }
+    if (/captcha/i.test(msg)) {
+      return 'Security check failed or expired — please complete the check and try again.'
+    }
+    return msg
+  }
 
   const switchMode = (nextMode) => {
     setMode(nextMode)
@@ -41,6 +57,10 @@ export default function AuthView() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (turnstileSiteKey && !captchaToken) {
+      setError('Please complete the security check first.')
+      return
+    }
     setError('')
     setNotice('')
     setShowResend(false)
@@ -48,24 +68,25 @@ export default function AuthView() {
 
     try {
       if (mode === 'signup') {
-        const { error: err } = await signUp(email.trim(), password)
+        const { error: err } = await signUp(email.trim(), password, captchaToken || undefined)
         if (err) throw err
         setNotice('Check your email to confirm your account, then sign in.')
       } else if (mode === 'forgot') {
-        const { error: err } = await requestPasswordReset(email.trim())
+        const { error: err } = await requestPasswordReset(email.trim(), captchaToken || undefined)
         if (err) throw err
         setNotice('Check your email for a password reset link.')
       } else {
-        const { error: err } = await signIn(email.trim(), password)
+        const { error: err } = await signIn(email.trim(), password, captchaToken || undefined)
         if (err) throw err
       }
     } catch (err) {
       const msg = err?.message || 'Could not complete sign in. Please try again.'
-      setError(msg)
+      setError(formatAuthError(err))
       if (mode === 'signin' && /email not confirmed/i.test(msg)) {
         setShowResend(true)
       }
     } finally {
+      if (turnstileSiteKey) setCaptchaReset((n) => n + 1)
       setLoading(false)
     }
   }
@@ -84,16 +105,21 @@ export default function AuthView() {
   }
 
   const handleResend = async () => {
+    if (turnstileSiteKey && !captchaToken) {
+      setError('Please complete the security check first.')
+      return
+    }
     setLoading(true)
     setError('')
     try {
-      const { error: err } = await resendConfirmationEmail(email.trim())
+      const { error: err } = await resendConfirmationEmail(email.trim(), captchaToken || undefined)
       if (err) throw err
       setNotice('Confirmation email sent.')
       setShowResend(false)
     } catch (err) {
-      setError(err?.message || 'Could not resend confirmation email.')
+      setError(formatAuthError(err))
     } finally {
+      if (turnstileSiteKey) setCaptchaReset((n) => n + 1)
       setLoading(false)
     }
   }
@@ -225,6 +251,14 @@ export default function AuthView() {
               >
                 {notice}
               </p>
+            )}
+
+            {turnstileSiteKey && (
+              <TurnstileWidget
+                siteKey={turnstileSiteKey}
+                resetKey={captchaReset}
+                onVerify={setCaptchaToken}
+              />
             )}
 
             <button
