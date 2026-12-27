@@ -106,3 +106,8 @@ src/
 supabase/migrations/
   20261227070000_product_nutrition_cache.sql
 ```
+
+## License
+
+Forage Check is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+
