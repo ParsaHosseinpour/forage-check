@@ -1,83 +1,81 @@
 # Forage Check
 
-A calm, ad-free, open-source sibling PWA to [Forage](https://forages.cv) (`https://check.forages.cv`).
+Check grocery barcodes for Nutri-Score, NOVA, and factual label flags, then add items straight to your Forage fridge.
 
-Scan a grocery barcode from a photo or manual digits, read a one-glance label summary (**Nutri-Score A–E**, **NOVA 1–4**, objective sugar/salt/sat-fat/protein/fiber/allergen/additive flags), and tap **Add to Forage** once to send it straight into your signed-in Forage Fridge (`public.fridge_items`).
+- **App:** https://check.forages.cv
+- **Companion app:** https://forages.cv ([ParsaHosseinpour/forage](https://github.com/ParsaHosseinpour/forage))
 
 No ads, no trackers, no calorie counting, and no AI health verdicts.
 
-## Features
+## What it does
 
-- **Tactile Forage design system** — Full-bleed color-blocked hero bands (`#1E6B3E` Check, `#EA6A8E` History, `#FFD23F` Profile), `Young Serif` + `Albert Sans`, warm `#FAFAF7` paper, `2px solid #2B2118` pill controls, and Forage's top-edge active tab indicator.
-- **Photo barcode scanning** — Uses `barcode-detector/ponyfill` restricted to `ean_13`, `ean_8`, `upc_a`, and `upc_e`, backed by a self-hosted `/wasm/zxing_reader.wasm` binary (zero external CDN calls).
-  - **Take photo** capture/upload from Check, Verdict, and empty History, decoded locally via `src/lib/barcodeDecoder.js` (full frame + zoomed center crop).
-  - Inline manual barcode input (`8–14` digits) plus **Try a sample** shortcuts (`Nutella` `3017620422003`, `Coca-Cola` `5449000000996`) when history is empty.
-- **One-glance Product Verdict** — Product header, animated Nutri-Score arc gauge & NOVA stepped meter (with tappable explainer sheets), compact factual label flags (UK FSA / EU per-100g/ml solid vs. drink thresholds), 2-column nutrition ledger (Calories, Sugar, Sat. Fat, Salt with sodium estimate fallback, Protein, Fiber), allergens, and collapsible additives & ingredients list.
-- **One-tap sync to Forage** — Editable confirmation sheet (name, quantity, unit, category, optional `expires_on` date) inserting directly into Forage's `public.fridge_items` table under the signed-in user's RLS policy. Quantities normalize to Forage's base metric units (`g`/`ml`).
-- **Local History & Added-to-Forage stats** — Stored strictly in `localStorage` (`forage-check:v1:history`, capped at 50 items):
-  - History rows display allowlisted Open Food Facts thumbnails with corner Nutri-Score badges (grade-square fallback when unavailable).
-  - Profile computes **Added to Forage** stats locally in the browser strictly from items you actually buy and add to Forage (`Items added`, `This month`, proportional Nutri-Score `A–E` bar, NOVA `1–4` counts, and top recurring flags). Nothing is sent to a server.
-- **Installable PWA & white-screen guards** — Web app manifest (`id: "/"`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `192×192` + `512×512` `any` & `maskable` icons), prompt-based service worker updates (`PwaUpdater`), `boot-guard.js`, `chunkRecovery.js`, `ErrorBoundary`, module-level `beforeinstallprompt` capture for the **Install app** button on Profile and dismissible chip on Check, and an iOS Safari Share-sheet hint.
+- **Photo barcode lookup & manual entry.** Uses `barcode-detector/ponyfill` restricted to `ean_13`, `ean_8`, `upc_a`, and `upc_e`, backed by a self-hosted `/wasm/zxing_reader.wasm` binary (no external CDN calls). Snap or upload a photo of a barcode from Check, Verdict, or empty History, type `8–14` digits manually, or try a sample barcode when history is empty.
+- **Animated label meters.** Flat semi-circular **Nutri-Score `A–E`** arc gauge and stepped **NOVA `1–4`** bar meter, both respecting `prefers-reduced-motion`.
+- **Factual label flags & nutrition ledger.** Objective UK FSA / EU per-100g (food) and per-100ml (drink) thresholds, a 2-column nutrition ledger (Calories, Sugar, Sat. Fat, Salt with sodium estimate fallback, Protein, Fiber), allergens, and collapsible additives and ingredients lists.
+- **Tap-to-explain label guides.** Both meters open plain-language explainer sheets, paired with closed-by-default **How labels work** sections on Profile.
+- **One-tap Add to Forage.** Opens an editable confirmation sheet (name, quantity normalized to `g`/`ml`, unit, category, optional `expires_on` date) and inserts straight into Forage's shared `public.fridge_items` table under the signed-in user's RLS policy.
+- **Local history & Added to Forage stats.** Scan history stays strictly in `localStorage` (up to 50 items) with allowlisted product thumbnails and corner Nutri-Score badges. Profile computes **Added to Forage** stats locally in your browser strictly from items you buy and add to Forage (`Items added`, `This month`, Nutri-Score distribution, NOVA counts, and recurring flags).
+- **Installable PWA.** Web manifest, `192×192` and `512×512` (`any` and `maskable`) icons, an **Install app** button when installable, an iOS Share-sheet hint, prompt-based service worker updates (`PwaUpdater`), and white-screen guards (`boot-guard.js`, `chunkRecovery.js`, `ErrorBoundary`).
 
-## Shared Backend & Security
+## Screenshots
 
-- Shares Supabase project **`vgwtbfnccxiaplhhhzqd`** and user accounts with Forage (Google OAuth + email/password + password reset). Sign-out uses `{ scope: 'local' }` so signing out of Forage Check does not revoke Forage or MCP sessions.
-- **Cloudflare Turnstile CAPTCHA** — Uses the same `VITE_TURNSTILE_SITE_KEY` setup as Forage (`src/components/auth/TurnstileWidget.jsx`, zero npm package, single-use token reset after each email auth request). Add `check.forages.cv` to your Turnstile widget's allowed hostnames.
-- **Dedicated ODbL cache table** — `public.product_nutrition_cache` ([migration](supabase/migrations/20261227070000_product_nutrition_cache.sql)): zero PII, strict length/URL/JSONB `CHECK` constraints, RLS enabled, all privileges revoked from `PUBLIC`, `anon`, and `authenticated`, and `service_role`-only grants plus debounced hit-count and pruning RPCs. Applied live to `vgwtbfnccxiaplhhhzqd`.
-- **Serverless proxy (`GET /api/check?code=<digits>`)** — Validates `8–14` digits (`400` invalid, `405` non-GET), requires a valid Supabase Bearer JWT, applies two-tier sliding-window rate limiting (`60 req/min` per user, `15 req/min` upstream), checks `product_nutrition_cache` first, and calls Open Food Facts **API v3** with `User-Agent: ForageCheck/1.0 (forages.cv)` and a 6 s timeout.
-  - `found`: cached **30 days** (`X-Forage-Cache: hit` / `miss`), served stale (`stale`) on upstream `429`/`5xx`/timeout without overwriting good cache rows.
-  - `not_found`: cached **7 days** (`X-Forage-Cache: negative-hit`).
-  - Allowed product image hosts are restricted to HTTPS `images.openfoodfacts.org`, `images.openfoodfacts.net`, and `static.openfoodfacts.org`.
-- **Headers & Service Worker** — [vercel.json](vercel.json) enforces `Permissions-Policy: camera=(self), microphone=(), geolocation=()`, HSTS, `application/wasm` for `/wasm/*.wasm`, `no-cache` for `/manifest.webmanifest` and `/sw.js`, and a strict CSP with `'wasm-unsafe-eval'` (allowing only `challenges.cloudflare.com`, Google Fonts, Open Food Facts images, and `*.supabase.co`). [vite.config.js](vite.config.js) excludes `wasm/**` from Workbox precaching and `navigateFallbackDenylist`.
+Drop 3 screenshots into `docs/screenshots/` later and uncomment the links below:
 
-## Environment Variables
+- `docs/screenshots/check.png` — Check tab (`Take photo`, manual barcode input, recent scans / samples)
+- `docs/screenshots/verdict.png` — Product verdict (Nutri-Score gauge, NOVA meter, flags, nutrition ledger)
+- `docs/screenshots/profile-stats.png` — Profile **Added to Forage** stats & **How labels work**
 
-Copy `.env.example` to `.env.local` for local development, and configure the same values in Vercel Project Settings:
-
-| Variable | Scope | Purpose |
+<!--
+| Check | Verdict | Added to Forage stats |
 | --- | --- | --- |
-| `VITE_SUPABASE_URL` | Client & Server | Shared Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | Client & Server | Public Supabase anon key |
-| `VITE_TURNSTILE_SITE_KEY` | Client | Public Cloudflare Turnstile Site Key (never the Secret Key) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Used by `api/check.js` for `public.product_nutrition_cache` (**never** prefix with `VITE_` or commit) |
+| ![Check screen](docs/screenshots/check.png) | ![Product verdict](docs/screenshots/verdict.png) | ![Profile stats](docs/screenshots/profile-stats.png) |
+-->
 
-Also ensure `https://check.forages.cv/**` is listed under **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs**, and `check.forages.cv` is listed under **Cloudflare Dashboard → Turnstile → Hostname Management**.
+## Privacy & data
 
-## Project Layout
+- **No ads or trackers.** No analytics cookies, no third-party ad scripts, and no personal profiling.
+- **Local-only history & stats.** Your checked products and **Added to Forage** stats live in `localStorage` (`forage-check:v1:history`) and are never uploaded.
+- **Shared account, local sign-out.** Uses the same Supabase Auth accounts as Forage (Google OAuth + email/password). Sign-out uses `{ scope: 'local' }` so signing out of Forage Check does not sign you out of Forage or revoke MCP grants.
+- **Public nutrition cache (zero PII).** `GET /api/check?code=<digits>` verifies a Supabase Bearer JWT, applies two-tier rate limiting (`60 req/min` per user, `15 req/min` upstream), and caches public Open Food Facts API v3 responses in `public.product_nutrition_cache` (RLS enabled, revoked from `PUBLIC`/`anon`/`authenticated`, `service_role`-only via the serverless proxy). Found items cache for 30 days (served stale on upstream errors); missing barcodes cache for 7 days.
+- **Strict headers.** `vercel.json` serves `application/wasm` for `/wasm/*.wasm`, keeps `/sw.js`, `/boot-guard.js`, and `/manifest.webmanifest` uncached, and enforces HSTS plus a strict CSP allowing `'wasm-unsafe-eval'` only for local ZXing decoding.
 
-```text
-api/
-  check.js                # GET /api/check?code=<digits> OFF v3 proxy
-  _lib/auth.js            # Supabase Bearer JWT verification
-  _lib/nutritionCache.js  # Service-role cache client & payload sanitizers
-  _lib/rateLimit.js       # Two-tier sliding-window rate limiter
-public/
-  wasm/zxing_reader.wasm  # Self-hosted ZXing WASM reader
-  icon-*.png, favicon.svg # PWA icons (192, 512, maskable 512, apple-touch-icon)
-src/
-  components/auth/        # AuthView + Cloudflare TurnstileWidget
-  components/history/     # HistoryTab with ProductThumb rows
-  components/layout/      # Full-bleed color-blocked PageBand header
-  components/profile/     # ProfileTab: Install app, Added to Forage stats, links, sign out
-  components/ui/          # BrandMark, Button, ErrorBoundary, ProductThumb, PwaUpdater, ScaleInfoSheet, Toast, ConfigMissing
-  components/verdict/     # ProductVerdict, NutriScoreGauge, NovaMeter, AddToForageSheet
-  hooks/                  # useAuth, useInstallPrompt
-  lib/                    # barcodeDecoder, checkApi, chunkRecovery, constants, historyStore,
-                          # installPrompt, productParser, scaleInfo, scanStats, supabase, verdict
-supabase/migrations/
-  20261227070000_product_nutrition_cache.sql
-```
+> Community label data via [Open Food Facts](https://world.openfoodfacts.org) (ODbL). Informational only — always check the physical package for allergies and dietary needs.
 
-## Local Development
+## Tech stack
+
+| Layer | Tech |
+| --- | --- |
+| Frontend | React 19, Vite 8, Tailwind CSS v4, `lucide-react`, Young Serif + Albert Sans |
+| Barcode decoding | `barcode-detector/ponyfill` + self-hosted `/wasm/zxing_reader.wasm` |
+| Backend & auth | Supabase (Auth + Postgres + RLS) shared with Forage |
+| Proxy API | Vercel serverless function (`api/check.js`) calling Open Food Facts API v3 |
+| Bot protection | Cloudflare Turnstile (email/password flows) |
+| PWA | `vite-plugin-pwa` (Workbox, `registerType: 'prompt'`) |
+| Testing | Vitest + Testing Library |
+
+## Local setup
 
 ```bash
 cp .env.example .env.local
-# Fill in VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, and VITE_TURNSTILE_SITE_KEY
 npm install
 npm run dev
 ```
 
-## Checks
+Fill in `.env.local` (and the same values in Vercel Project Settings) using the keys listed in [`.env.example`](.env.example):
+
+| Variable | Scope | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | Client & server | Shared Supabase project URL |
+| `VITE_SUPABASE_ANON_KEY` | Client & server | Public Supabase anon key |
+| `VITE_TURNSTILE_SITE_KEY` | Client | Public Cloudflare Turnstile Site Key (never the Secret Key) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only | Used by `api/check.js` for `public.product_nutrition_cache` — never prefix with `VITE_` or commit |
+
+For production deploys, also make sure:
+
+- `https://check.forages.cv/**` is allowed under **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs**.
+- `check.forages.cv` is listed under **Cloudflare Dashboard → Turnstile → Hostname Management**.
+
+## Verification
 
 ```bash
 npm run lint
@@ -85,6 +83,26 @@ npm test
 npm run build
 ```
 
-## Attribution & Disclaimer
+## Layout
 
-Community label data via [Open Food Facts](https://world.openfoodfacts.org) (ODbL). Informational only—always check the physical package for allergies and dietary needs.
+```text
+api/
+  check.js                # Authenticated Open Food Facts v3 proxy
+  _lib/                   # auth.js, nutritionCache.js, rateLimit.js
+docs/screenshots/         # Drop README screenshots here
+public/
+  boot-guard.js           # CSP-safe fallback for stale entry-bundle 404s
+  wasm/zxing_reader.wasm  # Self-hosted ZXing WASM reader
+src/
+  components/auth/        # AuthView, TurnstileWidget
+  components/history/     # HistoryTab
+  components/layout/      # PageBand
+  components/profile/     # ProfileTab (Added to Forage stats, How labels work, install, sign out)
+  components/ui/          # BrandMark, Button, ConfigMissing, ErrorBoundary, ProductThumb, PwaUpdater, ScaleInfoSheet, Toast
+  components/verdict/     # ProductVerdict, NutriScoreGauge, NovaMeter, AddToForageSheet
+  hooks/                  # useAuth, useInstallPrompt
+  lib/                    # barcodeDecoder, checkApi, chunkRecovery, constants, historyStore,
+                          # installPrompt, productParser, scaleInfo, scanStats, supabase, verdict
+supabase/migrations/
+  20261227070000_product_nutrition_cache.sql
+```
