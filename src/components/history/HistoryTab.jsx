@@ -7,7 +7,7 @@ import Button from '../ui/Button'
 
 export default function HistoryTab({ entries, onSelect, onRemove, onClear, onScan }) {
   const subtitle = entries.length === 0
-    ? 'Nothing saved yet.'
+    ? null
     : `${entries.length} saved scan${entries.length !== 1 ? 's' : ''} on this device`
 
   return (

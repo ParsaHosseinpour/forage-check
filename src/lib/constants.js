@@ -32,3 +32,8 @@ export const FORAGE_PRIVACY_URL = 'https://forages.cv/privacy'
 export const OPEN_FOOD_FACTS_URL = 'https://world.openfoodfacts.org'
 export const BARCODE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e']
 export const BARCODE_PATTERN = /^\d{8,14}$/
+
+export const SAMPLE_BARCODES = [
+  { code: '3017620422003', label: 'Nutella' },
+  { code: '5449000000996', label: 'Coca-Cola' },
+]

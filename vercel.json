@@ -4,7 +4,7 @@
   },
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|wasm/|robots\\.txt$|manifest\\.webmanifest$|sw\\.js$).*)",
+      "source": "/((?!api/|assets/|wasm/|workbox-|robots\\.txt$|manifest\\.webmanifest$|sw\\.js$|icon-.*\\.png$|apple-touch-icon\\.png$|favicon\\.svg$).*)",
       "destination": "/index.html"
     }
   ],

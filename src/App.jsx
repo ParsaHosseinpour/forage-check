@@ -9,7 +9,7 @@ import {
   recordHistoryEntry,
   removeHistoryEntry,
 } from './lib/historyStore'
-import { FORAGE_FRIDGE_URL } from './lib/constants'
+import { FORAGE_FRIDGE_URL, SAMPLE_BARCODES } from './lib/constants'
 import BrandWordmark from './components/ui/BrandMark'
 import Button from './components/ui/Button'
 import Toast from './components/ui/Toast'
@@ -337,8 +337,8 @@ export default function App() {
                     )}
                   </form>
 
-                  {/* Recent quick list directly on paper */}
-                  {history.length > 0 && (
+                  {/* Recent scans (when populated) OR Try a sample (when empty) */}
+                  {history.length > 0 ? (
                     <section className="space-y-2">
                       <div className="flex items-center justify-between">
                         <h2
@@ -388,6 +388,43 @@ export default function App() {
                           )
                         })}
                       </ul>
+                    </section>
+                  ) : (
+                    <section className="space-y-2">
+                      <h2
+                        className="text-[12px] font-bold uppercase tracking-wider m-0"
+                        style={{ fontFamily: 'var(--font-body)', color: 'var(--ink-muted)' }}
+                      >
+                        Try a sample
+                      </h2>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {SAMPLE_BARCODES.map((sample) => (
+                          <button
+                            key={sample.code}
+                            type="button"
+                            onClick={() => {
+                              setManualCode(sample.code)
+                              runLookup(sample.code)
+                            }}
+                            className="rounded-[14px] border-[1.5px] px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-sunk)] cursor-pointer min-w-0"
+                            style={{
+                              background: 'var(--surface)',
+                              borderColor: 'var(--ink)',
+                              color: 'var(--ink)',
+                            }}
+                          >
+                            <span className="block text-[14px] font-bold leading-snug truncate">
+                              {sample.label}
+                            </span>
+                            <span
+                              className="block font-mono text-[11px] leading-snug truncate mt-0.5"
+                              style={{ color: 'var(--ink-muted)' }}
+                            >
+                              {sample.code}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </section>
                   )}
 
