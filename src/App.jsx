@@ -14,6 +14,7 @@ import {
 import { FORAGE_FRIDGE_URL, SAMPLE_BARCODES } from './lib/constants'
 import BrandWordmark from './components/ui/BrandMark'
 import Button from './components/ui/Button'
+import ErrorBoundary from './components/ui/ErrorBoundary'
 import ProductThumb from './components/ui/ProductThumb'
 import Toast from './components/ui/Toast'
 import PageBand from './components/layout/PageBand'
@@ -239,6 +240,7 @@ export default function App() {
         className="flex-1 w-full"
         style={{ paddingBottom: 'calc(5.75rem + env(safe-area-inset-bottom, 0px))' }}
       >
+        <ErrorBoundary resetKey={`${tab}:${lookupState}:${activeCode}`}>
         {tab === 'check' && (
           <div className="fade-in">
             {!(lookupState === 'found' && product) && (
@@ -556,6 +558,7 @@ export default function App() {
             onError={(msg) => showToast({ tone: 'error', message: msg })}
           />
         )}
+        </ErrorBoundary>
       </main>
 
       {/* Bottom navigation — exact parity with Forage's tactile tab bar */}
@@ -601,22 +604,24 @@ export default function App() {
 
       {/* Live scanner overlay */}
       {scannerOpen && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 grid place-items-center" style={{ background: '#1B1612', color: '#FFFFFF' }}>
-              <span className="spinner" style={{ width: 24, height: 24, color: 'var(--butter)' }} />
-            </div>
-          }
-        >
-          <BarcodeScanner
-            onDetect={(code) => {
-              setScannerOpen(false)
-              runLookup(code)
-            }}
-            onClose={() => setScannerOpen(false)}
-            onManualFallback={handleOpenManual}
-          />
-        </Suspense>
+        <ErrorBoundary overlay resetKey={scannerOpen} onReset={() => setScannerOpen(false)}>
+          <Suspense
+            fallback={
+              <div className="fixed inset-0 z-50 grid place-items-center" style={{ background: '#1B1612', color: '#FFFFFF' }}>
+                <span className="spinner" style={{ width: 24, height: 24, color: 'var(--butter)' }} />
+              </div>
+            }
+          >
+            <BarcodeScanner
+              onDetect={(code) => {
+                setScannerOpen(false)
+                runLookup(code)
+              }}
+              onClose={() => setScannerOpen(false)}
+              onManualFallback={handleOpenManual}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {/* Editable Add to Forage sheet */}

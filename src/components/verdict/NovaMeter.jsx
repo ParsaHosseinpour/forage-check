@@ -79,7 +79,8 @@ export default function NovaMeter({ nova, onInfo }) {
                   height: bar.height,
                   backgroundColor: isFilled ? bar.color : '#EFEDE4',
                   opacity: !isFilled ? 1 : isActive ? 1 : 0.72,
-                  border: isActive ? '2px solid #2B2118' : '1.5px solid #2B2118',
+                  borderWidth: isActive ? 2 : 1.5,
+                  borderStyle: 'solid',
                   borderColor: isFilled ? '#2B2118' : 'rgba(43, 33, 24, 0.35)',
                   boxShadow: isActive ? '0 2px 0 #2B2118' : 'none',
                   transition: reduced

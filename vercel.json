@@ -4,7 +4,7 @@
   },
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|wasm/|workbox-|robots\\.txt$|manifest\\.webmanifest$|sw\\.js$|icon-.*\\.png$|apple-touch-icon\\.png$|favicon\\.svg$).*)",
+      "source": "/((?!api/|assets/|wasm/|workbox-|robots\\.txt$|manifest\\.webmanifest$|sw\\.js$|boot-guard\\.js$|icon-.*\\.png$|apple-touch-icon\\.png$|favicon\\.svg$).*)",
       "destination": "/index.html"
     }
   ],
@@ -35,6 +35,12 @@
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
         { "key": "Service-Worker-Allowed", "value": "/" }
+      ]
+    },
+    {
+      "source": "/boot-guard.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
       ]
     },
     {
