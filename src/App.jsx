@@ -182,90 +182,92 @@ export default function App() {
         {tab === 'check' && (
           <div className="space-y-4">
             {lookupState === 'idle' && (
-              <div className="space-y-4 fade-in">
-                <div className="space-y-1.5 pt-2">
-                  <h1 className="text-[32px]" style={{ color: 'var(--ink)' }}>
-                    Check a label
-                  </h1>
-                  <p className="text-[15px] leading-relaxed m-0" style={{ color: 'var(--ink-muted)' }}>
-                    Scan a grocery barcode for Nutri-Score, NOVA, and factual nutrient flags—no ads, no guesswork.
-                  </p>
-                </div>
+              <div className="space-y-3.5 fade-in">
+                <h1 className="text-[32px] pt-1" style={{ color: 'var(--ink)' }}>
+                  Check a label
+                </h1>
 
                 {/* Primary scan card */}
-                <section className="hairline-card p-6 text-center space-y-4">
-                  <span
-                    className="w-14 h-14 rounded-full grid place-items-center mx-auto"
-                    style={{ background: 'var(--butter-tint)', border: '1px solid var(--border)', color: 'var(--ink)' }}
-                    aria-hidden="true"
+                <section className="hairline-card p-5 space-y-4">
+                  <button
+                    type="button"
+                    onClick={() => setScannerOpen(true)}
+                    aria-label="Open barcode scanner"
+                    className="w-full h-[148px] rounded-[12px] border flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors hover:brightness-[0.98]"
+                    style={{ background: 'var(--butter-tint)', borderColor: 'var(--border)' }}
                   >
-                    <ScanBarcode size={26} strokeWidth={1.9} />
-                  </span>
-                  <div className="space-y-1">
-                    <p className="text-[17px] font-semibold m-0" style={{ color: 'var(--ink)' }}>
-                      Ready to scan
-                    </p>
-                    <p className="text-sm m-0" style={{ color: 'var(--ink-muted)' }}>
-                      Point at the EAN or UPC barcode on any package.
-                    </p>
-                  </div>
+                    <div className="relative w-36 h-[74px] flex items-center justify-center" aria-hidden="true">
+                      <span className="absolute top-0 left-0 w-4 h-4 border-t-[2.5px] border-l-[2.5px] rounded-tl-[5px]" style={{ borderColor: 'var(--ink)' }} />
+                      <span className="absolute top-0 right-0 w-4 h-4 border-t-[2.5px] border-r-[2.5px] rounded-tr-[5px]" style={{ borderColor: 'var(--ink)' }} />
+                      <span className="absolute bottom-0 left-0 w-4 h-4 border-b-[2.5px] border-l-[2.5px] rounded-bl-[5px]" style={{ borderColor: 'var(--ink)' }} />
+                      <span className="absolute bottom-0 right-0 w-4 h-4 border-b-[2.5px] border-r-[2.5px] rounded-br-[5px]" style={{ borderColor: 'var(--ink)' }} />
+                      <div className="flex items-stretch gap-[3px] h-9" style={{ color: 'var(--ink)' }}>
+                        <span className="w-[2px] rounded-full bg-current" />
+                        <span className="w-[1px] rounded-full bg-current opacity-80" />
+                        <span className="w-[3px] rounded-full bg-current" />
+                        <span className="w-[1.5px] rounded-full bg-current opacity-70" />
+                        <span className="w-[2px] rounded-full bg-current" />
+                        <span className="w-[4px] rounded-full bg-current" />
+                        <span className="w-[1px] rounded-full bg-current opacity-80" />
+                        <span className="w-[2.5px] rounded-full bg-current" />
+                        <span className="w-[1.5px] rounded-full bg-current opacity-70" />
+                        <span className="w-[3px] rounded-full bg-current" />
+                        <span className="w-[1px] rounded-full bg-current opacity-80" />
+                        <span className="w-[2px] rounded-full bg-current" />
+                      </div>
+                      <span
+                        className="absolute inset-x-3 top-1/2 -translate-y-1/2 h-[2px] rounded-full"
+                        style={{ background: 'var(--brand)' }}
+                      />
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setScannerOpen(true)}
                     className="w-full h-12 rounded-[12px] font-semibold text-[15px] text-white inline-flex items-center justify-center gap-2 transition-colors hover:brightness-95 cursor-pointer"
                     style={{ background: 'var(--brand)' }}
                   >
-                    <ScanBarcode size={18} strokeWidth={2} />
+                    <ScanBarcode size={18} strokeWidth={2.1} />
                     Scan barcode
                   </button>
                 </section>
 
-                {/* Manual barcode entry */}
-                <section className="hairline-card p-4 space-y-3">
-                  <form onSubmit={handleManualSubmit} className="space-y-2.5">
-                    <label
-                      htmlFor="barcode-input"
-                      className="block text-sm font-semibold"
-                      style={{ color: 'var(--ink)' }}
+                {/* Flat inline manual barcode entry */}
+                <form onSubmit={handleManualSubmit} className="space-y-1.5">
+                  <div className="flex gap-2">
+                    <input
+                      ref={manualInputRef}
+                      id="barcode-input"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      aria-label="Type barcode manually"
+                      placeholder="Type barcode (8–14 digits)"
+                      value={manualCode}
+                      onChange={(e) => {
+                        setManualCode(e.target.value)
+                        if (manualError) setManualError('')
+                      }}
+                      className="flex-1 min-w-0 h-11 px-3.5 rounded-[10px] border text-[15px] font-mono outline-none focus:border-[var(--ink)] transition-colors"
+                      style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={!manualCode.trim()}
+                      className="px-4 h-11 rounded-[10px] border font-semibold text-sm inline-flex items-center gap-1.5 shrink-0 hover:bg-[var(--bg-sunk)] transition-colors cursor-pointer disabled:opacity-50"
+                      style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
                     >
-                      Type barcode manually
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        ref={manualInputRef}
-                        id="barcode-input"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="off"
-                        placeholder="e.g. 3017620422003"
-                        value={manualCode}
-                        onChange={(e) => {
-                          setManualCode(e.target.value)
-                          if (manualError) setManualError('')
-                        }}
-                        className="flex-1 min-w-0 px-3.5 py-2.5 rounded-[10px] border text-[15px] font-mono outline-none focus:border-[var(--ink)]"
-                        style={{ background: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--ink)' }}
-                      />
-                      <button
-                        type="submit"
-                        disabled={!manualCode.trim()}
-                        className="px-4 h-[46px] rounded-[10px] border font-semibold text-sm inline-flex items-center gap-1.5 hover:bg-[var(--bg-sunk)] cursor-pointer disabled:opacity-50"
-                        style={{ background: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--ink)' }}
-                      >
-                        <Search size={15} />
-                        Check
-                      </button>
-                    </div>
-                    {manualError && (
-                      <p role="alert" className="text-xs m-0" style={{ color: 'var(--danger)' }}>
-                        {manualError}
-                      </p>
-                    )}
-                    <p className="text-xs m-0" style={{ color: 'var(--ink-muted)' }}>
-                      8 to 14 digits printed beneath the lines.
+                      <Search size={15} />
+                      Check
+                    </button>
+                  </div>
+                  {manualError && (
+                    <p role="alert" className="text-xs px-1 m-0" style={{ color: 'var(--danger)' }}>
+                      {manualError}
                     </p>
-                  </form>
-                </section>
+                  )}
+                </form>
 
                 {/* Recent quick strip */}
                 {history.length > 0 && (
@@ -303,8 +305,8 @@ export default function App() {
                   </div>
                 )}
 
-                <p className="text-xs leading-relaxed text-center pt-2 m-0" style={{ color: 'var(--ink-muted)' }}>
-                  Community label data via Open Food Facts (ODbL). Informational only—always check the physical package for allergies and dietary needs.
+                <p className="text-[11px] text-center pt-1 m-0 truncate" style={{ color: 'var(--ink-muted)' }}>
+                  Data via Open Food Facts (ODbL) · Verify physical package.
                 </p>
               </div>
             )}
@@ -384,6 +386,10 @@ export default function App() {
             entries={history}
             onSelect={handleHistorySelect}
             onRemove={(code) => setHistory(removeHistoryEntry(code))}
+            onScan={() => {
+              handleReset()
+              setTab('check')
+            }}
             onClear={() => {
               setHistory(clearHistory())
               showToast({ tone: 'info', message: 'Scan history cleared.' })
@@ -394,6 +400,11 @@ export default function App() {
         {tab === 'profile' && (
           <ProfileTab
             user={user}
+            historyCount={history.length}
+            onClearHistory={() => {
+              setHistory(clearHistory())
+              showToast({ tone: 'info', message: 'Local scan history cleared.' })
+            }}
             onError={(msg) => showToast({ tone: 'error', message: msg })}
           />
         )}
@@ -409,7 +420,7 @@ export default function App() {
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
       >
-        <div className="max-w-lg mx-auto grid grid-cols-3 h-[60px]">
+        <div className="max-w-lg mx-auto grid grid-cols-3 h-[64px]">
           {TABS.map(({ id, label, Icon }) => {
             const active = tab === id
             return (
@@ -418,18 +429,16 @@ export default function App() {
                 type="button"
                 onClick={() => setTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className="relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-150 cursor-pointer"
                 style={{ color: active ? 'var(--brand)' : 'var(--ink-muted)' }}
               >
-                {active && (
-                  <span
-                    className="absolute top-0 inset-x-8 h-[2.5px] rounded-b-full"
-                    style={{ background: 'var(--brand)' }}
-                    aria-hidden="true"
-                  />
-                )}
-                <Icon size={20} strokeWidth={active ? 2.25 : 1.75} />
-                {label}
+                <span
+                  className="inline-flex items-center justify-center px-4 py-1 rounded-full transition-colors duration-150"
+                  style={{ background: active ? 'var(--brand-tint)' : 'transparent' }}
+                >
+                  <Icon size={19} strokeWidth={active ? 2.2 : 1.75} />
+                </span>
+                <span className="leading-none">{label}</span>
               </button>
             )
           })}
