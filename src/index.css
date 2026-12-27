@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+/*
+  Forage Check design tokens — matched verbatim to Forage (forages.cv).
+  Flat, crisp 1px #E0DDD0 hairline cards on warm paper with calm micro-interactions.
+*/
+:root {
+  --font-display: 'Young Serif', Georgia, 'Times New Roman', serif;
+  --font-body:    'Albert Sans', ui-sans-serif, system-ui, sans-serif;
+
+  /* Core paper & ink palette */
+  --bg:        #FAFAF7;
+  --bg-sunk:   #EFEDE4;
+  --surface:   #FFFFFF;
+  --border:    #E0DDD0;
+  --ink:       #2B2118;
+  --ink-muted: #6B6256;
+
+  /* Forage accent hues */
+  --spinach:    #1E6B3E;
+  --butter:     #FFD23F;
+  --carrot-hue: #F28A1E;
+  --tomato:     #D8321F;
+  --radish:     #EA6A8E;
+
+  /* Semantic interactive & label tones */
+  --brand:       #1E6B3E;
+  --brand-hover: #17552F;
+  --brand-tint:  #E6F2EA;
+  --brand-soft:  #A9D4B5;
+
+  --butter-tint: #FFF5CC;
+  --butter-ink:  #5C4600;
+
+  --carrot:      #B85408; /* text-safe on light tint */
+  --carrot-tint: #FDEBD7;
+  --carrot-soft: #F3C493;
+
+  --danger:      #B3261E; /* text-safe on light tint */
+  --danger-tint: #FCE8E6;
+  --danger-soft: #EFAFA9;
+
+  --nutri-a: #1E6B3E;
+  --nutri-b: #5A9A3E;
+  --nutri-c: #E6B800;
+  --nutri-d: #F28A1E;
+  --nutri-e: #D8321F;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+    font-synthesis: none;
+    background: var(--bg);
+    color: var(--ink);
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    margin: 0;
+  }
+
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+}
+
+::selection {
+  background: var(--butter);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.hairline-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.fade-in {
+  animation: fadeIn 0.18s ease backwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Subtle sheet fade/settle for Add-to-Forage confirmation */
+.sheet-enter {
+  animation: sheetFade 0.2s ease-out backwards;
+}
+
+@keyframes sheetFade {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Calm live-scan hairline sweep inside scanner frame */
+.scan-line {
+  animation: scanLine 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes scanLine {
+  from { transform: translateY(0%); opacity: 0.45; }
+  50%  { opacity: 0.9; }
+  to   { transform: translateY(calc(100% - 2px)); opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
