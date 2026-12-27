@@ -30,6 +30,7 @@ export const FORAGE_HOME_URL = 'https://forages.cv'
 export const FORAGE_FRIDGE_URL = 'https://forages.cv/fridge'
 export const FORAGE_PRIVACY_URL = 'https://forages.cv/privacy'
 export const OPEN_FOOD_FACTS_URL = 'https://world.openfoodfacts.org'
+export const SOURCE_CODE_URL = 'https://github.com/ParsaHosseinpour/forage-check'
 export const BARCODE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e']
 export const BARCODE_PATTERN = /^\d{8,14}$/
 

@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Download, LogOut, Trash2 } from 'lucide-react'
 import { signOut } from '../../lib/supabase'
-import { FORAGE_FRIDGE_URL, FORAGE_HOME_URL, FORAGE_PRIVACY_URL, OPEN_FOOD_FACTS_URL } from '../../lib/constants'
+import {
+  FORAGE_FRIDGE_URL,
+  FORAGE_HOME_URL,
+  FORAGE_PRIVACY_URL,
+  OPEN_FOOD_FACTS_URL,
+  SOURCE_CODE_URL,
+} from '../../lib/constants'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
 import { computeScanStats } from '../../lib/scanStats'
 import { SCALE_INFO } from '../../lib/scaleInfo'
@@ -367,6 +373,16 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
               style={{ color: 'var(--ink)' }}
             >
               Privacy
+            </a>
+            {' · '}
+            <a
+              href={SOURCE_CODE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold underline underline-offset-2"
+              style={{ color: 'var(--ink)' }}
+            >
+              Source code (AGPL-3.0)
             </a>
           </p>
         </section>
