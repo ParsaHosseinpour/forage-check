@@ -269,6 +269,27 @@ export function getFactualFlags(product) {
   return flags
 }
 
+const ALLOWED_IMAGE_HOSTS = new Set([
+  'images.openfoodfacts.org',
+  'images.openfoodfacts.net',
+  'static.openfoodfacts.org',
+])
+
+/** Allow only HTTPS Open Food Facts product image URLs (matches CSP & cache constraints). */
+export function sanitizeImageUrl(value) {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 500) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'https:') return null
+    if (!ALLOWED_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) return null
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
+
 /** Bundle a complete, safe one-glance product label summary. */
 export function buildProductSummary(product) {
   const safe = product && typeof product === 'object' ? product : {}
@@ -283,9 +304,7 @@ export function buildProductSummary(product) {
   const ingredientsText = typeof safe.ingredients_text === 'string' && safe.ingredients_text.trim()
     ? safe.ingredients_text.trim()
     : null
-  const imageUrl = typeof safe.image_front_small_url === 'string' && /^https:\/\//i.test(safe.image_front_small_url)
-    ? safe.image_front_small_url
-    : null
+  const imageUrl = sanitizeImageUrl(safe.image_front_small_url)
 
   return {
     code: String(safe.code ?? '').trim(),

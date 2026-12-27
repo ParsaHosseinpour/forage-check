@@ -1,15 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, Download, LogOut, Trash2 } from 'lucide-react'
 import { signOut } from '../../lib/supabase'
 import { FORAGE_FRIDGE_URL, FORAGE_HOME_URL, FORAGE_PRIVACY_URL, OPEN_FOOD_FACTS_URL } from '../../lib/constants'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
+import { computeScanStats } from '../../lib/scanStats'
 import PageBand from '../layout/PageBand'
 import Button from '../ui/Button'
 
-export default function ProfileTab({ user, historyCount = 0, onClearHistory, onError }) {
+const FLAG_DOT_COLORS = {
+  good: '#1E6B3E',
+  moderate: '#F28A1E',
+  warn: '#D8321F',
+  neutral: '#6B6256',
+}
+
+export default function ProfileTab({ user, entries = [], onClearHistory, onError }) {
   const [signingOut, setSigningOut] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
-  const { canInstall, installed, install } = useInstallPrompt()
+  const { canInstall, installed, isIos, install } = useInstallPrompt()
+
+  const historyCount = entries.length
+  const stats = useMemo(() => computeScanStats(entries), [entries])
 
   useEffect(() => {
     if (!confirmClear) return undefined
@@ -46,11 +57,171 @@ export default function ProfileTab({ user, historyCount = 0, onClearHistory, onE
         ink="#2B2118"
         title="Profile"
         subtitle={email || displayName}
+        actions={
+          canInstall ? (
+            <Button type="button" variant="primary" size="sm" onClick={install}>
+              <Download size={15} strokeWidth={2.2} />
+              Install app
+            </Button>
+          ) : null
+        }
       />
 
       <div className="max-w-lg mx-auto px-4 pt-4 space-y-6">
-        {/* Clean open list directly on #FAFAF7 paper */}
-        <section aria-label="Account links">
+        {isIos && !installed && (
+          <p
+            className="text-xs font-medium py-2.5 px-3 rounded-[10px] border m-0"
+            style={{ background: 'var(--butter-tint)', borderColor: 'var(--border)', color: 'var(--ink)' }}
+          >
+            On iPhone/iPad: tap Share → Add to Home Screen.
+          </p>
+        )}
+
+        {/* Privacy-first local Scan stats */}
+        <section aria-label="Local scan stats" className="space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-[20px]" style={{ color: 'var(--ink)' }}>Scan stats</h2>
+          </div>
+
+          {stats.total === 0 ? (
+            <p className="text-sm m-0 pb-3 border-b" style={{ color: 'var(--ink-muted)', borderColor: 'var(--border)' }}>
+              Scan your first item to see local Nutri-Score, NOVA, and label trends.
+            </p>
+          ) : (
+            <div className="space-y-4 pb-4 border-b" style={{ borderColor: 'var(--border)' }}>
+              {/* KPI row */}
+              <dl className="grid grid-cols-3 gap-2 m-0">
+                <div className="py-2 pr-2 border-r" style={{ borderColor: 'var(--border)' }}>
+                  <dt className="text-[11px] font-semibold" style={{ color: 'var(--ink-muted)' }}>Total scans</dt>
+                  <dd className="text-[24px] leading-tight m-0 mt-0.5 tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+                    {stats.total}
+                  </dd>
+                </div>
+                <div className="py-2 px-2 border-r" style={{ borderColor: 'var(--border)' }}>
+                  <dt className="text-[11px] font-semibold" style={{ color: 'var(--ink-muted)' }}>This month</dt>
+                  <dd className="text-[24px] leading-tight m-0 mt-0.5 tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+                    {stats.thisMonth}
+                  </dd>
+                </div>
+                <div className="py-2 pl-2">
+                  <dt className="text-[11px] font-semibold truncate" style={{ color: 'var(--ink-muted)' }}>Added to Forage</dt>
+                  <dd className="text-[24px] leading-tight m-0 mt-0.5 tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--brand)' }}>
+                    {stats.addedToForage}
+                  </dd>
+                </div>
+              </dl>
+
+              {/* Nutri-Score distribution bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                    Nutri-Score
+                  </span>
+                  <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                    {stats.nutriscore.ratedTotal} rated
+                  </span>
+                </div>
+                {stats.nutriscore.ratedTotal > 0 ? (
+                  <>
+                    <div
+                      className="flex w-full h-3.5 rounded-full overflow-hidden border-[1.5px]"
+                      style={{ borderColor: 'var(--ink)', background: 'var(--bg-sunk)' }}
+                      role="img"
+                      aria-label={stats.nutriscore.segments.map((s) => `${s.label}: ${s.count}`).join(', ')}
+                    >
+                      {stats.nutriscore.segments.map((seg) =>
+                        seg.count > 0 ? (
+                          <span
+                            key={seg.grade}
+                            style={{ width: `${seg.pct}%`, background: seg.color }}
+                            title={`${seg.label}: ${seg.count}`}
+                          />
+                        ) : null,
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs tabular-nums pt-0.5">
+                      {stats.nutriscore.segments.map((seg) => (
+                        <span key={seg.grade} className="inline-flex items-center gap-1" style={{ color: seg.count > 0 ? 'var(--ink)' : 'var(--ink-muted)' }}>
+                          <span
+                            className="w-2.5 h-2.5 rounded-[3px] inline-block"
+                            style={{ background: seg.color, opacity: seg.count > 0 ? 1 : 0.35 }}
+                            aria-hidden="true"
+                          />
+                          <strong className="font-bold">{seg.label}</strong> {seg.count}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs m-0" style={{ color: 'var(--ink-muted)' }}>No Nutri-Score ratings yet.</p>
+                )}
+              </div>
+
+              {/* NOVA counts */}
+              <div className="space-y-1.5">
+                <span className="block text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--ink-muted)' }}>
+                  NOVA groups
+                </span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[1, 2, 3, 4].map((g) => (
+                    <div
+                      key={g}
+                      className="rounded-[10px] border py-1.5 px-2 text-center"
+                      style={{
+                        background: stats.nova.counts[g] > 0 ? 'var(--surface)' : 'var(--bg-sunk)',
+                        borderColor: stats.nova.counts[g] > 0 ? 'var(--ink)' : 'var(--border)',
+                      }}
+                    >
+                      <span className="block text-[10px] font-bold uppercase" style={{ color: 'var(--ink-muted)' }}>
+                        NOVA {g}
+                      </span>
+                      <span className="block text-sm font-bold tabular-nums" style={{ color: 'var(--ink)' }}>
+                        {stats.nova.counts[g]}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Top recurring flags */}
+              {stats.topFlags.length > 0 && (
+                <div className="space-y-1">
+                  <span className="block text-xs font-bold uppercase tracking-wider pb-0.5" style={{ color: 'var(--ink-muted)' }}>
+                    Recurring flags
+                  </span>
+                  <ul className="list-none p-0 m-0 border-t" style={{ borderColor: 'var(--border)' }}>
+                    {stats.topFlags.map((flag) => (
+                      <li
+                        key={flag.id}
+                        className="flex items-center justify-between py-2 border-b text-sm"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <span className="inline-flex items-center gap-2 font-medium" style={{ color: 'var(--ink)' }}>
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ background: FLAG_DOT_COLORS[flag.tone] ?? FLAG_DOT_COLORS.neutral }}
+                            aria-hidden="true"
+                          />
+                          {flag.label}
+                        </span>
+                        <span className="font-bold tabular-nums text-xs" style={{ color: 'var(--ink-muted)' }}>
+                          {flag.count}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          <p className="text-[11px] m-0" style={{ color: 'var(--ink-muted)' }}>
+            Calculated locally in your browser — never sent to a server.
+          </p>
+        </section>
+
+        {/* Clean open links directly on #FAFAF7 paper */}
+        <section aria-label="Account links" className="border-t" style={{ borderColor: 'var(--border)' }}>
           <a
             href={FORAGE_FRIDGE_URL}
             target="_blank"
@@ -82,23 +253,6 @@ export default function ProfileTab({ user, historyCount = 0, onClearHistory, onE
             </div>
             <ArrowUpRight size={17} style={{ color: 'var(--ink)' }} />
           </a>
-
-          {canInstall && (
-            <button
-              type="button"
-              onClick={install}
-              className="w-full flex items-center justify-between py-3.5 border-b text-left hover:bg-[var(--bg-sunk)]/50 transition-colors px-1 cursor-pointer"
-              style={{ color: 'var(--ink)', borderColor: 'var(--border)' }}
-            >
-              <div>
-                <p className="text-[15px] font-semibold m-0">Install Forage Check</p>
-                <p className="text-xs m-0" style={{ color: 'var(--ink-muted)' }}>
-                  Add to home screen for one-tap scanning
-                </p>
-              </div>
-              <Download size={17} style={{ color: 'var(--brand)' }} />
-            </button>
-          )}
 
           {installed && (
             <div

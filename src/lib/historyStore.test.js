@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   clearHistory,
   formatRelativeTime,
+  markHistoryAddedToForage,
   readHistory,
   recordHistoryEntry,
   removeHistoryEntry,
@@ -38,6 +39,61 @@ describe('historyStore', () => {
 
     clearHistory(storage)
     expect(readHistory(storage)).toEqual([])
+  })
+
+  it('stores only allowlisted OFF image URLs and preserves addedToForage across re-scans', () => {
+    const storage = createMemoryStorage()
+    recordHistoryEntry(
+      {
+        code: '3017620422003',
+        product_name: 'Nutella',
+        image_front_small_url: 'https://images.openfoodfacts.org/images/products/301/front_en.jpg',
+      },
+      { storage, now: 1000 },
+    )
+    recordHistoryEntry(
+      {
+        code: '99999999',
+        product_name: 'Bad Host',
+        image_front_small_url: 'https://evil.example.com/pixel.png',
+      },
+      { storage, now: 2000 },
+    )
+
+    let entries = readHistory(storage)
+    expect(entries.find((e) => e.code === '3017620422003')?.imageUrl).toBe(
+      'https://images.openfoodfacts.org/images/products/301/front_en.jpg',
+    )
+    expect(entries.find((e) => e.code === '99999999')?.imageUrl).toBeUndefined()
+
+    markHistoryAddedToForage('3017620422003', { storage, now: 3000 })
+    recordHistoryEntry({ code: '3017620422003', product_name: 'Nutella' }, { storage, now: 4000 })
+    entries = readHistory(storage)
+    expect(entries.find((e) => e.code === '3017620422003')?.addedToForage).toBe(true)
+    expect(entries.find((e) => e.code === '3017620422003')?.imageUrl).toBe(
+      'https://images.openfoodfacts.org/images/products/301/front_en.jpg',
+    )
+  })
+
+  it('handles legacy entries missing imageUrl and addedToForage gracefully', () => {
+    const storage = createMemoryStorage()
+    storage.setItem(
+      'forage-check:v1:history',
+      JSON.stringify([
+        {
+          code: '12345678',
+          scannedAt: '2026-12-01T00:00:00Z',
+          product: {
+            code: '12345678',
+            product_name: 'Legacy Oats',
+            image_front_small_url: 'https://images.openfoodfacts.org/oats.jpg',
+          },
+        },
+      ]),
+    )
+    const entries = readHistory(storage)
+    expect(entries[0].imageUrl).toBe('https://images.openfoodfacts.org/oats.jpg')
+    expect(entries[0].addedToForage).toBe(false)
   })
 
   it('survives corrupt JSON in storage gracefully', () => {

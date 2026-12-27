@@ -1,10 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, Clock, ScanBarcode, User } from 'lucide-react'
+import { Camera, Clock, Download, ScanBarcode, User, X } from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
+import { useInstallPrompt } from './hooks/useInstallPrompt'
 import { lookupProduct } from './lib/checkApi'
 import { resolveProductName, validateBarcode } from './lib/productParser'
 import {
   clearHistory,
+  markHistoryAddedToForage,
   readHistory,
   recordHistoryEntry,
   removeHistoryEntry,
@@ -12,6 +14,7 @@ import {
 import { FORAGE_FRIDGE_URL, SAMPLE_BARCODES } from './lib/constants'
 import BrandWordmark from './components/ui/BrandMark'
 import Button from './components/ui/Button'
+import ProductThumb from './components/ui/ProductThumb'
 import Toast from './components/ui/Toast'
 import PageBand from './components/layout/PageBand'
 import AuthView from './components/auth/AuthView'
@@ -19,7 +22,6 @@ import ProductVerdict from './components/verdict/ProductVerdict'
 import AddToForageSheet from './components/verdict/AddToForageSheet'
 import HistoryTab from './components/history/HistoryTab'
 import ProfileTab from './components/profile/ProfileTab'
-import { normalizeNutriscore } from './lib/verdict'
 
 // Lazy-load live scanner so barcode-detector/ponyfill never slows initial paint.
 const BarcodeScanner = lazy(() => import('./components/scanner/BarcodeScanner'))
@@ -34,9 +36,11 @@ const TABS = [TAB_META.check, TAB_META.history, TAB_META.profile]
 
 export default function App() {
   const { user, accessToken, loading: authLoading } = useAuth()
+  const { canInstall, install } = useInstallPrompt()
 
   const [tab, setTab] = useState('check')
   const [scannerOpen, setScannerOpen] = useState(false)
+  const [installChipDismissed, setInstallChipDismissed] = useState(false)
   const [manualCode, setManualCode] = useState('')
   const [manualError, setManualError] = useState('')
   const [photoReading, setPhotoReading] = useState(false)
@@ -237,39 +241,41 @@ export default function App() {
       >
         {tab === 'check' && (
           <div className="fade-in">
-            <PageBand
-              bg="#1E6B3E"
-              ink="#FFFFFF"
-              title="Check a label"
-              subtitle="Nutri-Score, NOVA, and factual label flags."
-              actions={
-                <>
-                  <Button
-                    type="button"
-                    variant="accent"
-                    size="md"
-                    onClick={() => {
-                      setPhotoError('')
-                      setScannerOpen(true)
-                    }}
-                  >
-                    Scan barcode
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="md"
-                    loading={photoReading}
-                    onClick={() => photoInputRef.current?.click()}
-                  >
-                    <Camera size={16} strokeWidth={2.2} />
-                    Take photo
-                  </Button>
-                </>
-              }
-            />
+            {!(lookupState === 'found' && product) && (
+              <PageBand
+                bg="#1E6B3E"
+                ink="#FFFFFF"
+                title="Check a label"
+                subtitle="Nutri-Score, NOVA, and factual label flags."
+                actions={
+                  <>
+                    <Button
+                      type="button"
+                      variant="accent"
+                      size="md"
+                      onClick={() => {
+                        setPhotoError('')
+                        setScannerOpen(true)
+                      }}
+                    >
+                      Scan barcode
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="md"
+                      loading={photoReading}
+                      onClick={() => photoInputRef.current?.click()}
+                    >
+                      <Camera size={16} strokeWidth={2.2} />
+                      Take photo
+                    </Button>
+                  </>
+                }
+              />
+            )}
 
-            <div className="max-w-lg mx-auto px-4 pt-5 space-y-5">
+            <div className={`max-w-lg mx-auto px-4 ${lookupState === 'found' && product ? 'pt-3' : 'pt-5'} space-y-5`}>
               {lookupState === 'idle' && (
                 <>
                   {photoReading && (
@@ -358,25 +364,15 @@ export default function App() {
                       </div>
                       <ul className="list-none p-0 m-0 border-t" style={{ borderColor: 'var(--border)' }}>
                         {history.slice(0, 3).map((entry) => {
-                          const score = normalizeNutriscore(entry.product?.nutriscore_grade)
                           const title = resolveProductName(entry.product) || entry.product?.product_name || entry.code
                           return (
                             <li key={entry.code} className="border-b" style={{ borderColor: 'var(--border)' }}>
                               <button
                                 type="button"
                                 onClick={() => handleHistorySelect(entry.product)}
-                                className="w-full py-3 flex items-center gap-3 text-left hover:bg-[var(--bg-sunk)]/60 transition-colors cursor-pointer px-1"
+                                className="w-full py-2.5 flex items-center gap-3 text-left hover:bg-[var(--bg-sunk)]/60 transition-colors cursor-pointer px-1"
                               >
-                                <span
-                                  className="w-7 h-7 rounded-[7px] grid place-items-center text-xs font-bold shrink-0 border-[1.5px]"
-                                  style={{
-                                    background: score.grade ? score.color : 'var(--bg-sunk)',
-                                    color: score.grade === 'c' ? '#2B2118' : score.grade ? '#FFFFFF' : 'var(--ink-muted)',
-                                    borderColor: 'var(--ink)',
-                                  }}
-                                >
-                                  {score.label}
-                                </span>
+                                <ProductThumb entry={entry} size={38} />
                                 <span className="text-[15px] font-semibold truncate flex-1" style={{ color: 'var(--ink)' }}>
                                   {title}
                                 </span>
@@ -428,6 +424,33 @@ export default function App() {
                     </section>
                   )}
 
+                  {/* Small dismissible install chip when browser offers installation */}
+                  {canInstall && !installChipDismissed && (
+                    <div className="flex justify-center pt-1">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full border-[1.5px] pl-3 pr-1 py-1 text-xs font-bold"
+                        style={{ background: 'var(--butter-tint)', borderColor: 'var(--ink)', color: 'var(--ink)' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={install}
+                          className="inline-flex items-center gap-1.5 pr-1.5 cursor-pointer"
+                        >
+                          <Download size={13} strokeWidth={2.3} />
+                          Install Forage Check
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInstallChipDismissed(true)}
+                          aria-label="Dismiss install suggestion"
+                          className="w-5 h-5 rounded-full grid place-items-center hover:bg-black/10 cursor-pointer"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    </div>
+                  )}
+
                   <p className="text-[11px] text-center m-0 pt-2" style={{ color: 'var(--ink-muted)' }}>
                     Data via Open Food Facts (ODbL) · Verify physical package.
                   </p>
@@ -452,6 +475,9 @@ export default function App() {
                 <ProductVerdict
                   product={product}
                   cacheStatus={cacheStatus}
+                  photoReading={photoReading}
+                  onBack={handleReset}
+                  onTakePhoto={() => photoInputRef.current?.click()}
                   onAddToForage={() => setSheetOpen(true)}
                   onScanAnother={() => {
                     handleReset()
@@ -522,7 +548,7 @@ export default function App() {
         {tab === 'profile' && (
           <ProfileTab
             user={user}
-            historyCount={history.length}
+            entries={history}
             onClearHistory={() => {
               setHistory(clearHistory())
               showToast({ tone: 'info', message: 'Local scan history cleared.' })
@@ -601,6 +627,7 @@ export default function App() {
           onClose={() => setSheetOpen(false)}
           onSaved={(saved) => {
             setSheetOpen(false)
+            setHistory(markHistoryAddedToForage(product.code))
             showToast({
               tone: 'success',
               message: `Added ${saved.name} to your Forage Fridge.`,

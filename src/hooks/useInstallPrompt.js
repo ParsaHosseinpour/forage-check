@@ -1,37 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
+import {
+  getInstallState,
+  isIosBrowser,
+  promptInstall,
+  subscribeInstall,
+} from '../lib/installPrompt'
 
-/** Captures the browser PWA install prompt when supported. */
+/** Shared PWA install state (`available` | `installed` | `none`) plus iOS Safari detection. */
 export function useInstallPrompt() {
-  const [promptEvent, setPromptEvent] = useState(null)
-  const [installed, setInstalled] = useState(() => {
-    if (typeof window === 'undefined') return false
-    return window.matchMedia?.('(display-mode: standalone)')?.matches || Boolean(window.navigator.standalone)
-  })
+  const state = useSyncExternalStore(subscribeInstall, getInstallState, () => 'none')
+  const installed = state === 'installed'
+  const canInstall = state === 'available'
+  const isIos = isIosBrowser() && !installed && !canInstall
 
-  useEffect(() => {
-    const onBeforeInstall = (e) => {
-      e.preventDefault()
-      setPromptEvent(e)
-    }
-    const onAppInstalled = () => {
-      setPromptEvent(null)
-      setInstalled(true)
-    }
-    window.addEventListener('beforeinstallprompt', onBeforeInstall)
-    window.addEventListener('appinstalled', onAppInstalled)
-    return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall)
-      window.removeEventListener('appinstalled', onAppInstalled)
-    }
-  }, [])
-
-  const install = async () => {
-    if (!promptEvent) return false
-    promptEvent.prompt()
-    const choice = await promptEvent.userChoice.catch(() => ({ outcome: 'dismissed' }))
-    setPromptEvent(null)
-    return choice?.outcome === 'accepted'
-  }
-
-  return { canInstall: Boolean(promptEvent) && !installed, installed, install }
+  return { state, canInstall, installed, isIos, install: promptInstall }
 }

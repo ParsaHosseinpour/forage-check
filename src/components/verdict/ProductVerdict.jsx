@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, Plus, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Camera, ChevronDown, Plus, RotateCcw } from 'lucide-react'
 import { buildProductSummary } from '../../lib/verdict'
 import { OPEN_FOOD_FACTS_URL } from '../../lib/constants'
 import Button from '../ui/Button'
@@ -19,18 +19,60 @@ const NUTRI_GRADES = [
   { key: 'e', label: 'E', color: '#D8321F', text: '#FFFFFF' },
 ]
 
-export default function ProductVerdict({ product, cacheStatus, onAddToForage, onScanAnother }) {
+export default function ProductVerdict({
+  product,
+  cacheStatus,
+  photoReading = false,
+  onBack,
+  onTakePhoto,
+  onAddToForage,
+  onScanAnother,
+}) {
   const [imgFailed, setImgFailed] = useState(false)
   const [showIngredients, setShowIngredients] = useState(false)
   const [showAdditives, setShowAdditives] = useState(false)
 
   const summary = buildProductSummary(product)
   const novaToneStyle = FLAG_STYLES[summary.nova.tone] ?? FLAG_STYLES.neutral
+  // Drop duplicate "N additives listed" chip when the collapsible Additives row below covers it.
+  const visibleFlags = summary.additives.length > 0
+    ? summary.flags.filter((f) => f.id !== 'additives-listed')
+    : summary.flags
 
   return (
-    <div className="space-y-5 fade-in pb-2">
-      {/* Product header directly on #FAFAF7 paper */}
-      <div className="flex items-start gap-4">
+    <div className="space-y-4 fade-in pb-2">
+      {/* Compact top navigation bar replacing the big Check hero while reading a result */}
+      {(onBack || onTakePhoto) && (
+        <div className="flex items-center justify-between gap-2 pb-1">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 text-sm font-bold py-1 pr-2 cursor-pointer hover:underline underline-offset-2"
+              style={{ color: 'var(--ink)' }}
+            >
+              <ArrowLeft size={16} strokeWidth={2.3} />
+              Check
+            </button>
+          ) : <span />}
+
+          {onTakePhoto && (
+            <button
+              type="button"
+              onClick={onTakePhoto}
+              disabled={photoReading}
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border-[1.5px] cursor-pointer hover:bg-[var(--bg-sunk)] transition-colors disabled:opacity-60"
+              style={{ background: 'var(--surface)', borderColor: 'var(--ink)', color: 'var(--ink)' }}
+            >
+              <Camera size={14} strokeWidth={2.1} />
+              {photoReading ? 'Reading…' : 'Take photo'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Product header */}
+      <div className="flex items-start gap-3.5">
         {summary.imageUrl && !imgFailed ? (
           <img
             src={summary.imageUrl}
@@ -38,30 +80,30 @@ export default function ProductVerdict({ product, cacheStatus, onAddToForage, on
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-20 h-20 rounded-[12px] object-contain border-2 shrink-0 bg-white p-1"
+            className="w-[72px] h-[72px] rounded-[12px] object-contain border-2 shrink-0 bg-white p-1"
             style={{ borderColor: 'var(--ink)' }}
           />
         ) : null}
 
         <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="text-[26px] leading-tight break-words" style={{ color: 'var(--ink)' }}>
+          <h1 className="text-[26px] leading-tight break-words" style={{ color: 'var(--ink)' }}>
             {summary.displayName}
-          </h2>
+          </h1>
           {(summary.brand || summary.quantity) && (
             <p className="text-sm font-medium m-0" style={{ color: 'var(--ink-muted)' }}>
               {[summary.brand, summary.quantity].filter(Boolean).join(' · ')}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <span
-              className="font-mono text-[11px] font-semibold px-2.5 py-0.5 rounded-full border-[1.5px]"
-              style={{ background: 'var(--bg-sunk)', borderColor: 'var(--ink)', color: 'var(--ink)' }}
+              className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full border"
+              style={{ background: 'var(--bg-sunk)', borderColor: 'var(--border)', color: 'var(--ink-muted)' }}
             >
               {summary.code}
             </span>
             {cacheStatus === 'stale' && (
               <span
-                className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border-[1.5px]"
+                className="text-[11px] font-semibold px-2 py-0.5 rounded-full border-[1.5px]"
                 style={{ background: 'var(--butter-tint)', borderColor: 'var(--ink)', color: 'var(--butter-ink)' }}
               >
                 Cached copy
@@ -71,10 +113,14 @@ export default function ProductVerdict({ product, cacheStatus, onAddToForage, on
         </div>
       </div>
 
-      {/* Nutri-Score & NOVA */}
-      <section className="flex items-start justify-between gap-4 flex-wrap pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider m-0 mb-2" style={{ color: 'var(--ink-muted)' }}>
+      {/* Unified Nutri-Score & NOVA summary strip */}
+      <section
+        className="grid grid-cols-[1fr_auto] items-center gap-4 py-3.5 border-t border-b"
+        style={{ borderColor: 'var(--border)' }}
+        aria-label="Summary scores"
+      >
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider m-0 mb-1.5" style={{ color: 'var(--ink-muted)' }}>
             Nutri-Score
           </p>
           <div
@@ -89,14 +135,14 @@ export default function ProductVerdict({ product, cacheStatus, onAddToForage, on
                   key={g.key}
                   className="inline-grid place-items-center font-bold"
                   style={{
-                    width: active ? 36 : 26,
-                    height: active ? 36 : 26,
-                    borderRadius: 8,
+                    width: active ? 32 : 24,
+                    height: active ? 32 : 24,
+                    borderRadius: 7,
                     background: active ? g.color : 'var(--bg-sunk)',
                     color: active ? g.text : 'var(--ink-muted)',
                     border: active ? '2px solid var(--ink)' : '1px solid var(--border)',
                     boxShadow: active ? '0 2px 0 var(--ink)' : 'none',
-                    fontSize: active ? 16 : 12,
+                    fontSize: active ? 15 : 11,
                     opacity: active || !summary.nutriscore.grade ? 1 : 0.65,
                   }}
                 >
@@ -112,18 +158,18 @@ export default function ProductVerdict({ product, cacheStatus, onAddToForage, on
           </div>
         </div>
 
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider m-0 mb-2" style={{ color: 'var(--ink-muted)' }}>
+        <div className="pl-4 border-l text-right max-w-[155px]" style={{ borderColor: 'var(--border)' }}>
+          <p className="text-[11px] font-bold uppercase tracking-wider m-0 mb-1.5" style={{ color: 'var(--ink-muted)' }}>
             Processing
           </p>
           <span
-            className="inline-flex items-center px-3 py-1 rounded-full border-[1.5px] text-xs font-bold"
+            className="inline-flex items-center px-2.5 py-0.5 rounded-full border-[1.5px] text-xs font-bold"
             style={novaToneStyle}
             title={summary.nova.label}
           >
             {summary.nova.shortLabel}
           </span>
-          <p className="text-[11px] m-0 mt-1" style={{ color: 'var(--ink-muted)' }}>
+          <p className="text-[11px] leading-tight m-0 mt-1" style={{ color: 'var(--ink-muted)' }}>
             {summary.nova.label}
           </p>
         </div>
@@ -131,75 +177,73 @@ export default function ProductVerdict({ product, cacheStatus, onAddToForage, on
 
       {/* Primary actions */}
       <div className="flex flex-wrap gap-2.5">
-        <Button type="button" variant="primary" size="lg" className="flex-1 min-w-[170px]" onClick={onAddToForage}>
-          <Plus size={18} strokeWidth={2.5} />
+        <Button type="button" variant="primary" size="md" className="flex-1 min-w-[160px]" onClick={onAddToForage}>
+          <Plus size={17} strokeWidth={2.5} />
           Add to Forage
         </Button>
-        <Button type="button" variant="secondary" size="lg" onClick={onScanAnother}>
-          <RotateCcw size={16} strokeWidth={2.2} />
+        <Button type="button" variant="secondary" size="md" onClick={onScanAnother}>
+          <RotateCcw size={15} strokeWidth={2.2} />
           Scan again
         </Button>
       </div>
 
-      {/* Objective nutrient grid */}
-      <section className="pt-4 border-t space-y-2.5" style={{ borderColor: 'var(--border)' }}>
-        <div className="flex items-center justify-between">
-          <h3 className="text-[20px]" style={{ color: 'var(--ink)' }}>Nutrition facts</h3>
+      {/* Compact uniform label flags */}
+      {visibleFlags.length > 0 && (
+        <section className="flex flex-wrap gap-1.5" aria-label="Label flags">
+          {visibleFlags.map((flag) => {
+            const st = FLAG_STYLES[flag.tone] ?? FLAG_STYLES.neutral
+            const shortDetail = flag.detail ? flag.detail.replace(/\s+per\s+100\s+(?:g|ml)$/i, '') : ''
+            return (
+              <span
+                key={flag.id}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border-[1.5px] text-xs font-bold leading-none whitespace-nowrap"
+                style={st}
+              >
+                <span>{flag.label}</span>
+                {shortDetail && (
+                  <span className="font-medium opacity-80">· {shortDetail}</span>
+                )}
+              </span>
+            )
+          })}
+        </section>
+      )}
+
+      {/* Clean 2-column ledger Nutrition facts (zero box clutter) */}
+      <section className="pt-2 space-y-1.5">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[19px]" style={{ color: 'var(--ink)' }}>Nutrition facts</h2>
           <span className="text-xs font-semibold" style={{ color: 'var(--ink-muted)' }}>
             {summary.basisLabel}
           </span>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <dl className="grid grid-cols-2 gap-x-6 m-0 border-t" style={{ borderColor: 'var(--border)' }}>
           {summary.nutrients.map((item) => (
             <div
               key={item.key}
-              className="rounded-[12px] border-[1.5px] px-3 py-2.5"
-              style={{ background: 'var(--surface)', borderColor: 'var(--ink)' }}
+              className="flex items-baseline justify-between gap-2 py-2.5 border-b"
+              style={{ borderColor: 'var(--border)' }}
             >
-              <p className="text-[11px] font-semibold m-0 truncate" style={{ color: 'var(--ink-muted)' }}>
+              <dt className="text-[13px] font-medium truncate" style={{ color: 'var(--ink-muted)' }}>
                 {item.label}
-              </p>
-              <p className="text-[16px] font-bold m-0 mt-0.5 tabular-nums" style={{ color: 'var(--ink)' }}>
+              </dt>
+              <dd className="text-[14px] font-bold tabular-nums whitespace-nowrap m-0" style={{ color: 'var(--ink)' }}>
                 {item.display}
-              </p>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       </section>
 
-      {/* Factual label flags */}
-      {summary.flags.length > 0 && (
-        <section className="pt-4 border-t space-y-2.5" style={{ borderColor: 'var(--border)' }}>
-          <h3 className="text-[20px]" style={{ color: 'var(--ink)' }}>Label flags</h3>
-          <div className="flex flex-wrap gap-2">
-            {summary.flags.map((flag) => {
-              const st = FLAG_STYLES[flag.tone] ?? FLAG_STYLES.neutral
-              return (
-                <span
-                  key={flag.id}
-                  className="inline-flex flex-col px-3 py-1.5 rounded-[10px] border-[1.5px] text-left"
-                  style={st}
-                >
-                  <span className="text-xs font-bold leading-snug">{flag.label}</span>
-                  {flag.detail && (
-                    <span className="text-[11px] opacity-85 leading-snug">{flag.detail}</span>
-                  )}
-                </span>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
       {/* Allergens */}
-      <section className="pt-4 border-t space-y-2" style={{ borderColor: 'var(--border)' }}>
-        <h3 className="text-[20px]" style={{ color: 'var(--ink)' }}>Allergens</h3>
+      <section className="space-y-1.5">
+        <h2 className="text-[19px]" style={{ color: 'var(--ink)' }}>Allergens</h2>
         {summary.allergens.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {summary.allergens.map((allergen) => (
               <span
                 key={allergen}
-                className="px-3 py-1 rounded-full border-[1.5px] text-xs font-bold"
+                className="px-2.5 py-1 rounded-full border-[1.5px] text-xs font-bold"
                 style={FLAG_STYLES.warn}
               >
                 {allergen}
@@ -214,9 +258,9 @@ export default function ProductVerdict({ product, cacheStatus, onAddToForage, on
       </section>
 
       {/* Expandable additives & ingredients */}
-      <section className="border-t border-b divide-y divide-[var(--border)]" style={{ borderColor: 'var(--border)' }}>
+      <section className="border-t border-b" style={{ borderColor: 'var(--border)' }}>
         {summary.additives.length > 0 && (
-          <div className="py-2.5">
+          <div className="py-2 border-b" style={{ borderColor: 'var(--border)' }}>
             <button
               type="button"
               onClick={() => setShowAdditives((v) => !v)}
@@ -251,7 +295,7 @@ export default function ProductVerdict({ product, cacheStatus, onAddToForage, on
           </div>
         )}
 
-        <div className="py-2.5">
+        <div className="py-2">
           <button
             type="button"
             onClick={() => setShowIngredients((v) => !v)}

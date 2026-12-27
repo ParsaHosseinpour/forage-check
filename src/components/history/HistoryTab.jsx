@@ -1,9 +1,10 @@
 import { Clock, Trash2, X } from 'lucide-react'
 import { formatRelativeTime } from '../../lib/historyStore'
-import { normalizeNutriscore, normalizeNova } from '../../lib/verdict'
+import { normalizeNova } from '../../lib/verdict'
 import { resolveProductName } from '../../lib/productParser'
 import PageBand from '../layout/PageBand'
 import Button from '../ui/Button'
+import ProductThumb from '../ui/ProductThumb'
 
 export default function HistoryTab({ entries, onSelect, onRemove, onClear, onScan }) {
   const subtitle = entries.length === 0
@@ -56,7 +57,6 @@ export default function HistoryTab({ entries, onSelect, onRemove, onClear, onSca
         ) : (
           <ul className="list-none p-0 m-0 border-t" style={{ borderColor: 'var(--border)' }}>
             {entries.map((entry) => {
-              const score = normalizeNutriscore(entry.product?.nutriscore_grade)
               const nova = normalizeNova(entry.product?.nova_group)
               const title = resolveProductName(entry.product) || entry.product?.product_name || entry.code
               return (
@@ -68,19 +68,9 @@ export default function HistoryTab({ entries, onSelect, onRemove, onClear, onSca
                   <button
                     type="button"
                     onClick={() => onSelect(entry.product)}
-                    className="flex-1 min-w-0 flex items-center gap-3.5 py-3.5 px-1 text-left hover:bg-[var(--bg-sunk)]/60 transition-colors cursor-pointer"
+                    className="flex-1 min-w-0 flex items-center gap-3.5 py-3 px-1 text-left hover:bg-[var(--bg-sunk)]/60 transition-colors cursor-pointer"
                   >
-                    <span
-                      className="w-9 h-9 rounded-[9px] grid place-items-center text-sm font-bold shrink-0 border-[1.5px]"
-                      style={{
-                        background: score.grade ? score.color : 'var(--bg-sunk)',
-                        color: score.grade === 'c' ? '#2B2118' : score.grade ? '#FFFFFF' : 'var(--ink-muted)',
-                        borderColor: 'var(--ink)',
-                      }}
-                      aria-label={score.grade ? `Nutri-Score ${score.label}` : 'Unrated'}
-                    >
-                      {score.label}
-                    </span>
+                    <ProductThumb entry={entry} size={48} />
 
                     <div className="min-w-0 flex-1">
                       <p className="text-[15px] font-semibold truncate m-0" style={{ color: 'var(--ink)' }}>
@@ -91,6 +81,7 @@ export default function HistoryTab({ entries, onSelect, onRemove, onClear, onSca
                           entry.product?.brands,
                           entry.product?.quantity,
                           nova.group ? nova.shortLabel : null,
+                          entry.addedToForage ? 'In Forage' : null,
                           formatRelativeTime(entry.scannedAt),
                         ]
                           .filter(Boolean)

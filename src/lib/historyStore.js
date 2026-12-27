@@ -1,3 +1,5 @@
+import { sanitizeImageUrl } from './verdict.js'
+
 const HISTORY_KEY = 'forage-check:v1:history'
 const MAX_ENTRIES = 50
 
@@ -16,9 +18,27 @@ export function readHistory(storage = getStorage()) {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter((entry) => entry && typeof entry.code === 'string' && entry.product)
+    return parsed
+      .filter((entry) => entry && typeof entry.code === 'string' && entry.product)
+      .map((entry) => {
+        const imageUrl = sanitizeImageUrl(entry.imageUrl || entry.product?.image_front_small_url)
+        return {
+          ...entry,
+          ...(imageUrl ? { imageUrl } : {}),
+          addedToForage: Boolean(entry.addedToForage),
+        }
+      })
   } catch {
     return []
+  }
+}
+
+function writeHistory(next, storage) {
+  if (!storage) return
+  try {
+    storage.setItem(HISTORY_KEY, JSON.stringify(next))
+  } catch {
+    // Storage quota full or blocked — keep app calm and functional.
   }
 }
 
@@ -26,32 +46,40 @@ export function recordHistoryEntry(product, { storage = getStorage(), now = Date
   const code = String(product?.code ?? '').trim()
   if (!code || !product) return readHistory(storage)
 
-  const current = readHistory(storage).filter((entry) => entry.code !== code)
+  const existingList = readHistory(storage)
+  const prev = existingList.find((entry) => entry.code === code)
+  const current = existingList.filter((entry) => entry.code !== code)
+  const imageUrl = sanitizeImageUrl(product?.image_front_small_url || prev?.imageUrl)
+
   const entry = {
     code,
     scannedAt: new Date(now).toISOString(),
+    ...(imageUrl ? { imageUrl } : {}),
+    addedToForage: Boolean(prev?.addedToForage),
+    ...(prev?.addedAt ? { addedAt: prev.addedAt } : {}),
     product,
   }
   const next = [entry, ...current].slice(0, MAX_ENTRIES)
-  if (storage) {
-    try {
-      storage.setItem(HISTORY_KEY, JSON.stringify(next))
-    } catch {
-      // Storage quota full or blocked — keep app calm and functional.
-    }
-  }
+  writeHistory(next, storage)
+  return next
+}
+
+export function markHistoryAddedToForage(code, { storage = getStorage(), now = Date.now() } = {}) {
+  const cleanCode = String(code ?? '').trim()
+  if (!cleanCode) return readHistory(storage)
+
+  const next = readHistory(storage).map((entry) =>
+    entry.code === cleanCode
+      ? { ...entry, addedToForage: true, addedAt: new Date(now).toISOString() }
+      : entry,
+  )
+  writeHistory(next, storage)
   return next
 }
 
 export function removeHistoryEntry(code, storage = getStorage()) {
   const next = readHistory(storage).filter((entry) => entry.code !== code)
-  if (storage) {
-    try {
-      storage.setItem(HISTORY_KEY, JSON.stringify(next))
-    } catch {
-      // ignore
-    }
-  }
+  writeHistory(next, storage)
   return next
 }
 
