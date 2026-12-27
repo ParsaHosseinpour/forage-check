@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Camera, ChevronDown, Plus, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Camera, ChevronDown, Plus } from 'lucide-react'
 import { buildProductSummary } from '../../lib/verdict'
 import { OPEN_FOOD_FACTS_URL } from '../../lib/constants'
 import Button from '../ui/Button'
@@ -21,7 +21,6 @@ export default function ProductVerdict({
   onBack,
   onTakePhoto,
   onAddToForage,
-  onScanAnother,
 }) {
   const [imgFailed, setImgFailed] = useState(false)
   const [showIngredients, setShowIngredients] = useState(false)
@@ -36,33 +35,18 @@ export default function ProductVerdict({
 
   return (
     <div className="space-y-4 fade-in pb-2">
-      {/* Compact top navigation bar replacing the big Check hero while reading a result */}
-      {(onBack || onTakePhoto) && (
-        <div className="flex items-center justify-between gap-2 pb-1">
-          {onBack ? (
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-1.5 text-sm font-bold py-1 pr-2 cursor-pointer hover:underline underline-offset-2"
-              style={{ color: 'var(--ink)' }}
-            >
-              <ArrowLeft size={16} strokeWidth={2.3} />
-              Check
-            </button>
-          ) : <span />}
-
-          {onTakePhoto && (
-            <button
-              type="button"
-              onClick={onTakePhoto}
-              disabled={photoReading}
-              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border-[1.5px] cursor-pointer hover:bg-[var(--bg-sunk)] transition-colors disabled:opacity-60"
-              style={{ background: 'var(--surface)', borderColor: 'var(--ink)', color: 'var(--ink)' }}
-            >
-              <Camera size={14} strokeWidth={2.1} />
-              {photoReading ? 'Reading…' : 'Take photo'}
-            </button>
-          )}
+      {/* Compact back link replacing the big Check hero while reading a result */}
+      {onBack && (
+        <div className="flex items-center pb-1">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-sm font-bold py-1 pr-2 cursor-pointer hover:underline underline-offset-2"
+            style={{ color: 'var(--ink)' }}
+          >
+            <ArrowLeft size={16} strokeWidth={2.3} />
+            Check
+          </button>
         </div>
       )}
 
@@ -140,10 +124,12 @@ export default function ProductVerdict({
           <Plus size={17} strokeWidth={2.5} />
           Add to Forage
         </Button>
-        <Button type="button" variant="secondary" size="md" onClick={onScanAnother}>
-          <RotateCcw size={15} strokeWidth={2.2} />
-          Scan again
-        </Button>
+        {onTakePhoto && (
+          <Button type="button" variant="secondary" size="md" loading={photoReading} onClick={onTakePhoto}>
+            <Camera size={16} strokeWidth={2.2} />
+            Take photo
+          </Button>
+        )}
       </div>
 
       {/* Compact uniform label flags */}

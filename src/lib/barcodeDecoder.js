@@ -1,7 +1,6 @@
 import { BARCODE_FORMATS } from './constants.js'
 import { validateBarcode } from './productParser.js'
 
-export const LIVE_MAX_DIM = 720
 export const SNAP_MAX_DIM = 1280
 export const PHOTO_MAX_DIM = 1600
 
@@ -57,7 +56,7 @@ export async function detectBarcodeFrame(
   detector,
   source,
   canvas,
-  { maxDim = LIVE_MAX_DIM, tryCenterCrop = false } = {},
+  { maxDim = SNAP_MAX_DIM, tryCenterCrop = false } = {},
 ) {
   const fullData = captureImageData(source, canvas, { maxDim, cropCenter: false })
   if (!fullData) return null

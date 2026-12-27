@@ -1,4 +1,4 @@
-import { Clock, Trash2, X } from 'lucide-react'
+import { Camera, Clock, Trash2, X } from 'lucide-react'
 import { formatRelativeTime } from '../../lib/historyStore'
 import { normalizeNova } from '../../lib/verdict'
 import { resolveProductName } from '../../lib/productParser'
@@ -6,7 +6,7 @@ import PageBand from '../layout/PageBand'
 import Button from '../ui/Button'
 import ProductThumb from '../ui/ProductThumb'
 
-export default function HistoryTab({ entries, onSelect, onRemove, onClear, onScan }) {
+export default function HistoryTab({ entries, onSelect, onRemove, onClear, onTakePhoto }) {
   const subtitle = entries.length === 0
     ? null
     : `${entries.length} saved scan${entries.length !== 1 ? 's' : ''} on this device`
@@ -46,10 +46,11 @@ export default function HistoryTab({ entries, onSelect, onRemove, onClear, onSca
                 Labels you check stay in this browser for quick offline access.
               </p>
             </div>
-            {onScan && (
+            {onTakePhoto && (
               <div className="pt-1">
-                <Button type="button" variant="primary" onClick={onScan}>
-                  Scan a barcode
+                <Button type="button" variant="primary" onClick={onTakePhoto}>
+                  <Camera size={16} strokeWidth={2.2} />
+                  Take a photo
                 </Button>
               </div>
             )}

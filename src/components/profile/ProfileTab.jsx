@@ -79,36 +79,30 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
           </p>
         )}
 
-        {/* Privacy-first local Scan stats */}
-        <section aria-label="Local scan stats" className="space-y-3">
+        {/* Privacy-first local stats for items actually added to Forage */}
+        <section aria-label="Added to Forage stats" className="space-y-3">
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-[20px]" style={{ color: 'var(--ink)' }}>Scan stats</h2>
+            <h2 className="text-[20px]" style={{ color: 'var(--ink)' }}>Added to Forage</h2>
           </div>
 
           {stats.total === 0 ? (
             <p className="text-sm m-0 pb-3 border-b" style={{ color: 'var(--ink-muted)', borderColor: 'var(--border)' }}>
-              Scan your first item to see local Nutri-Score, NOVA, and label trends.
+              Tap Add to Forage on items you buy to track their Nutri-Score, NOVA, and label flags here.
             </p>
           ) : (
             <div className="space-y-4 pb-4 border-b" style={{ borderColor: 'var(--border)' }}>
               {/* KPI row */}
-              <dl className="grid grid-cols-3 gap-2 m-0">
-                <div className="py-2 pr-2 border-r" style={{ borderColor: 'var(--border)' }}>
-                  <dt className="text-[11px] font-semibold" style={{ color: 'var(--ink-muted)' }}>Total scans</dt>
-                  <dd className="text-[24px] leading-tight m-0 mt-0.5 tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
+              <dl className="grid grid-cols-2 gap-2 m-0">
+                <div className="py-2 pr-3 border-r" style={{ borderColor: 'var(--border)' }}>
+                  <dt className="text-[11px] font-semibold" style={{ color: 'var(--ink-muted)' }}>Items added</dt>
+                  <dd className="text-[24px] leading-tight m-0 mt-0.5 tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--brand)' }}>
                     {stats.total}
                   </dd>
                 </div>
-                <div className="py-2 px-2 border-r" style={{ borderColor: 'var(--border)' }}>
+                <div className="py-2 pl-3">
                   <dt className="text-[11px] font-semibold" style={{ color: 'var(--ink-muted)' }}>This month</dt>
                   <dd className="text-[24px] leading-tight m-0 mt-0.5 tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--ink)' }}>
                     {stats.thisMonth}
-                  </dd>
-                </div>
-                <div className="py-2 pl-2">
-                  <dt className="text-[11px] font-semibold truncate" style={{ color: 'var(--ink-muted)' }}>Added to Forage</dt>
-                  <dd className="text-[24px] leading-tight m-0 mt-0.5 tabular-nums" style={{ fontFamily: 'var(--font-display)', color: 'var(--brand)' }}>
-                    {stats.addedToForage}
                   </dd>
                 </div>
               </dl>
@@ -218,7 +212,7 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
           )}
 
           <p className="text-[11px] m-0" style={{ color: 'var(--ink-muted)' }}>
-            Calculated locally in your browser — never sent to a server.
+            Calculated locally from items you add to Forage — never sent to a server.
           </p>
         </section>
 

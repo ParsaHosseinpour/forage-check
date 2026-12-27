@@ -9,33 +9,31 @@ const NUTRI_ORDER = [
 ]
 
 /**
- * Pure, privacy-first scan statistics derived strictly from localStorage history.
+ * Pure, privacy-first label stats derived strictly from items the user
+ * actually added to their Forage fridge (`addedToForage === true`).
  * Zero network calls, zero tracking.
  */
 export function computeScanStats(entries, { now = Date.now(), maxFlags = 5 } = {}) {
-  const list = Array.isArray(entries) ? entries.filter((e) => e && e.product) : []
+  const list = Array.isArray(entries)
+    ? entries.filter((e) => e && e.product && e.addedToForage === true)
+    : []
   const nowDate = new Date(now)
   const curYear = nowDate.getFullYear()
   const curMonth = nowDate.getMonth()
 
   let thisMonth = 0
-  let addedToForage = 0
 
   const nutriCounts = { a: 0, b: 0, c: 0, d: 0, e: 0, unknown: 0 }
   const novaCounts = { 1: 0, 2: 0, 3: 0, 4: 0, unknown: 0 }
   const flagMap = new Map()
 
   for (const entry of list) {
-    const scannedMs = Date.parse(entry.scannedAt || '')
-    if (Number.isFinite(scannedMs)) {
-      const d = new Date(scannedMs)
+    const addedMs = Date.parse(entry.addedAt || entry.scannedAt || '')
+    if (Number.isFinite(addedMs)) {
+      const d = new Date(addedMs)
       if (d.getFullYear() === curYear && d.getMonth() === curMonth) {
         thisMonth += 1
       }
-    }
-
-    if (entry.addedToForage) {
-      addedToForage += 1
     }
 
     const ns = normalizeNutriscore(entry.product?.nutriscore_grade)
@@ -78,7 +76,7 @@ export function computeScanStats(entries, { now = Date.now(), maxFlags = 5 } = {
   return {
     total: list.length,
     thisMonth,
-    addedToForage,
+    addedToForage: list.length,
     nutriscore: {
       counts: nutriCounts,
       ratedTotal: ratedNutri,

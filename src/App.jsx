@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Clock, Download, ScanBarcode, User, X } from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
 import { useInstallPrompt } from './hooks/useInstallPrompt'
@@ -24,9 +24,6 @@ import AddToForageSheet from './components/verdict/AddToForageSheet'
 import HistoryTab from './components/history/HistoryTab'
 import ProfileTab from './components/profile/ProfileTab'
 
-// Lazy-load live scanner so barcode-detector/ponyfill never slows initial paint.
-const BarcodeScanner = lazy(() => import('./components/scanner/BarcodeScanner'))
-
 const TAB_META = {
   check: { id: 'check', label: 'Check', Icon: ScanBarcode, hue: '#1E6B3E', ink: '#FFFFFF' },
   history: { id: 'history', label: 'History', Icon: Clock, hue: '#EA6A8E', ink: '#2B2118' },
@@ -40,7 +37,6 @@ export default function App() {
   const { canInstall, install } = useInstallPrompt()
 
   const [tab, setTab] = useState('check')
-  const [scannerOpen, setScannerOpen] = useState(false)
   const [installChipDismissed, setInstallChipDismissed] = useState(false)
   const [manualCode, setManualCode] = useState('')
   const [manualError, setManualError] = useState('')
@@ -133,7 +129,6 @@ export default function App() {
   }
 
   const handleOpenManual = () => {
-    setScannerOpen(false)
     handleReset()
     setTab('check')
     setTimeout(() => manualInputRef.current?.focus(), 60)
@@ -250,29 +245,16 @@ export default function App() {
                 title="Check a label"
                 subtitle="Nutri-Score, NOVA, and factual label flags."
                 actions={
-                  <>
-                    <Button
-                      type="button"
-                      variant="accent"
-                      size="md"
-                      onClick={() => {
-                        setPhotoError('')
-                        setScannerOpen(true)
-                      }}
-                    >
-                      Scan barcode
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="md"
-                      loading={photoReading}
-                      onClick={() => photoInputRef.current?.click()}
-                    >
-                      <Camera size={16} strokeWidth={2.2} />
-                      Take photo
-                    </Button>
-                  </>
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="md"
+                    loading={photoReading}
+                    onClick={() => photoInputRef.current?.click()}
+                  >
+                    <Camera size={16} strokeWidth={2.2} />
+                    Take photo
+                  </Button>
                 }
               />
             )}
@@ -481,10 +463,6 @@ export default function App() {
                   onBack={handleReset}
                   onTakePhoto={() => photoInputRef.current?.click()}
                   onAddToForage={() => setSheetOpen(true)}
-                  onScanAnother={() => {
-                    handleReset()
-                    setScannerOpen(true)
-                  }}
                 />
               )}
 
@@ -510,12 +488,11 @@ export default function App() {
                     <Button
                       type="button"
                       variant="primary"
-                      onClick={() => {
-                        handleReset()
-                        setScannerOpen(true)
-                      }}
+                      loading={photoReading}
+                      onClick={() => photoInputRef.current?.click()}
                     >
-                      Scan another
+                      <Camera size={16} strokeWidth={2.2} />
+                      Take photo
                     </Button>
                     <Button
                       type="button"
@@ -536,9 +513,10 @@ export default function App() {
             entries={history}
             onSelect={handleHistorySelect}
             onRemove={(code) => setHistory(removeHistoryEntry(code))}
-            onScan={() => {
+            onTakePhoto={() => {
               handleReset()
               setTab('check')
+              photoInputRef.current?.click()
             }}
             onClear={() => {
               setHistory(clearHistory())
@@ -601,28 +579,6 @@ export default function App() {
           })}
         </div>
       </nav>
-
-      {/* Live scanner overlay */}
-      {scannerOpen && (
-        <ErrorBoundary overlay resetKey={scannerOpen} onReset={() => setScannerOpen(false)}>
-          <Suspense
-            fallback={
-              <div className="fixed inset-0 z-50 grid place-items-center" style={{ background: '#1B1612', color: '#FFFFFF' }}>
-                <span className="spinner" style={{ width: 24, height: 24, color: 'var(--butter)' }} />
-              </div>
-            }
-          >
-            <BarcodeScanner
-              onDetect={(code) => {
-                setScannerOpen(false)
-                runLookup(code)
-              }}
-              onClose={() => setScannerOpen(false)}
-              onManualFallback={handleOpenManual}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      )}
 
       {/* Editable Add to Forage sheet */}
       {sheetOpen && product && (

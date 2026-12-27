@@ -2,23 +2,22 @@
 
 A calm, ad-free, open-source sibling PWA to [Forage](https://forages.cv) (`https://check.forages.cv`).
 
-Scan a grocery barcode (live camera, photo capture, or manual digits), read a one-glance label summary (**Nutri-Score A–E**, **NOVA 1–4**, objective sugar/salt/sat-fat/protein/fiber/allergen/additive flags), and tap **Add to Forage** once to send it straight into your signed-in Forage Fridge (`public.fridge_items`).
+Scan a grocery barcode from a photo or manual digits, read a one-glance label summary (**Nutri-Score A–E**, **NOVA 1–4**, objective sugar/salt/sat-fat/protein/fiber/allergen/additive flags), and tap **Add to Forage** once to send it straight into your signed-in Forage Fridge (`public.fridge_items`).
 
 No ads, no trackers, no calorie counting, and no AI health verdicts.
 
 ## Features
 
 - **Tactile Forage design system** — Full-bleed color-blocked hero bands (`#1E6B3E` Check, `#EA6A8E` History, `#FFD23F` Profile), `Young Serif` + `Albert Sans`, warm `#FAFAF7` paper, `2px solid #2B2118` pill controls, and Forage's top-edge active tab indicator.
-- **Mobile-safe barcode scanning** — Uses `barcode-detector/ponyfill` restricted to `ean_13`, `ean_8`, `upc_a`, and `upc_e`, backed by a self-hosted `/wasm/zxing_reader.wasm` binary (zero external CDN calls).
-  - Live camera viewfinder with downscaled offscreen `<canvas>` decoding (`Scanning live` pill, `Scan now` full-frame + center-crop pass, 2.5 s duplicate debounce, and immediate camera teardown on close, match, unmount, or background tab).
-  - **Take photo** capture/upload from both the Check hero banner and the live scanner bottom bar, decoded locally via the shared `src/lib/barcodeDecoder.js` helper.
+- **Photo barcode scanning** — Uses `barcode-detector/ponyfill` restricted to `ean_13`, `ean_8`, `upc_a`, and `upc_e`, backed by a self-hosted `/wasm/zxing_reader.wasm` binary (zero external CDN calls).
+  - **Take photo** capture/upload from Check, Verdict, and empty History, decoded locally via `src/lib/barcodeDecoder.js` (full frame + zoomed center crop).
   - Inline manual barcode input (`8–14` digits) plus **Try a sample** shortcuts (`Nutella` `3017620422003`, `Coca-Cola` `5449000000996`) when history is empty.
-- **One-glance Product Verdict** — Product header, unified Nutri-Score & NOVA summary strip, compact factual label flags (UK FSA / EU per-100g/ml solid vs. drink thresholds), 2-column nutrition ledger (Calories, Sugar, Sat. Fat, Salt with sodium estimate fallback, Protein, Fiber), allergens, and collapsible additives & ingredients list.
+- **One-glance Product Verdict** — Product header, animated Nutri-Score arc gauge & NOVA stepped meter (with tappable explainer sheets), compact factual label flags (UK FSA / EU per-100g/ml solid vs. drink thresholds), 2-column nutrition ledger (Calories, Sugar, Sat. Fat, Salt with sodium estimate fallback, Protein, Fiber), allergens, and collapsible additives & ingredients list.
 - **One-tap sync to Forage** — Editable confirmation sheet (name, quantity, unit, category, optional `expires_on` date) inserting directly into Forage's `public.fridge_items` table under the signed-in user's RLS policy. Quantities normalize to Forage's base metric units (`g`/`ml`).
-- **Local History & privacy-first Scan stats** — Stored strictly in `localStorage` (`forage-check:v1:history`, capped at 50 items):
+- **Local History & Added-to-Forage stats** — Stored strictly in `localStorage` (`forage-check:v1:history`, capped at 50 items):
   - History rows display allowlisted Open Food Facts thumbnails with corner Nutri-Score badges (grade-square fallback when unavailable).
-  - Profile computes **Scan stats** locally in the browser (`Total scans`, `This month`, `Added to Forage`, proportional Nutri-Score `A–E` bar, NOVA `1–4` counts, and top recurring flags). Nothing is sent to a server.
-- **Installable PWA** — Web app manifest (`id: "/"`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `192×192` + `512×512` `any` & `maskable` icons), immediate `/sw.js` registration (`autoUpdate`), module-level `beforeinstallprompt` capture for the **Install app** button on Profile and dismissible chip on Check, and an iOS Safari Share-sheet hint.
+  - Profile computes **Added to Forage** stats locally in the browser strictly from items you actually buy and add to Forage (`Items added`, `This month`, proportional Nutri-Score `A–E` bar, NOVA `1–4` counts, and top recurring flags). Nothing is sent to a server.
+- **Installable PWA & white-screen guards** — Web app manifest (`id: "/"`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `192×192` + `512×512` `any` & `maskable` icons), prompt-based service worker updates (`PwaUpdater`), `boot-guard.js`, `chunkRecovery.js`, `ErrorBoundary`, module-level `beforeinstallprompt` capture for the **Install app** button on Profile and dismissible chip on Check, and an iOS Safari Share-sheet hint.
 
 ## Shared Backend & Security
 
@@ -59,13 +58,12 @@ src/
   components/auth/        # AuthView + Cloudflare TurnstileWidget
   components/history/     # HistoryTab with ProductThumb rows
   components/layout/      # Full-bleed color-blocked PageBand header
-  components/profile/     # ProfileTab: Install app, local Scan stats, links, sign out
-  components/scanner/     # Live BarcodeScanner + photo fallback
-  components/ui/          # BrandMark, Button, ProductThumb, Toast, ConfigMissing
-  components/verdict/     # ProductVerdict ledger + AddToForageSheet
+  components/profile/     # ProfileTab: Install app, Added to Forage stats, links, sign out
+  components/ui/          # BrandMark, Button, ErrorBoundary, ProductThumb, PwaUpdater, ScaleInfoSheet, Toast, ConfigMissing
+  components/verdict/     # ProductVerdict, NutriScoreGauge, NovaMeter, AddToForageSheet
   hooks/                  # useAuth, useInstallPrompt
-  lib/                    # barcodeDecoder, checkApi, constants, historyStore,
-                          # installPrompt, productParser, scanStats, supabase, verdict
+  lib/                    # barcodeDecoder, checkApi, chunkRecovery, constants, historyStore,
+                          # installPrompt, productParser, scaleInfo, scanStats, supabase, verdict
 supabase/migrations/
   20261227070000_product_nutrition_cache.sql
 ```
