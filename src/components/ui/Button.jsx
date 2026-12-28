@@ -30,9 +30,17 @@ export default function Button({
     <button
       className={`${base} ${variants[variant] ?? variants.primary} ${sizes[size] ?? sizes.md} ${className}`}
       disabled={loading || props.disabled}
+      aria-busy={loading || undefined}
       {...props}
     >
-      {loading ? <span className="spinner" /> : children}
+      {loading ? (
+        <>
+          <span className="spinner" aria-hidden="true" />
+          <span className="sr-only">Loading</span>
+        </>
+      ) : (
+        children
+      )}
     </button>
   )
 }

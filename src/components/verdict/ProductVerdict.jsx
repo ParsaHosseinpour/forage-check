@@ -210,6 +210,7 @@ export default function ProductVerdict({
               type="button"
               onClick={() => setShowAdditives((v) => !v)}
               aria-expanded={showAdditives}
+              aria-controls="verdict-additives-panel"
               className="w-full flex items-center justify-between py-1 text-left cursor-pointer"
             >
               <span className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
@@ -217,6 +218,7 @@ export default function ProductVerdict({
               </span>
               <ChevronDown
                 size={16}
+                aria-hidden="true"
                 style={{
                   color: 'var(--ink)',
                   transform: showAdditives ? 'rotate(180deg)' : 'rotate(0deg)',
@@ -225,7 +227,7 @@ export default function ProductVerdict({
               />
             </button>
             {showAdditives && (
-              <div className="flex flex-wrap gap-1.5 pt-2 pb-1 fade-in">
+              <div id="verdict-additives-panel" className="flex flex-wrap gap-1.5 pt-2 pb-1 fade-in">
                 {summary.additives.map((code) => (
                   <span
                     key={code}
@@ -245,6 +247,7 @@ export default function ProductVerdict({
             type="button"
             onClick={() => setShowIngredients((v) => !v)}
             aria-expanded={showIngredients}
+            aria-controls="verdict-ingredients-panel"
             className="w-full flex items-center justify-between py-1 text-left cursor-pointer"
           >
             <span className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
@@ -252,6 +255,7 @@ export default function ProductVerdict({
             </span>
             <ChevronDown
               size={16}
+              aria-hidden="true"
               style={{
                 color: 'var(--ink)',
                 transform: showIngredients ? 'rotate(180deg)' : 'rotate(0deg)',
@@ -260,7 +264,7 @@ export default function ProductVerdict({
             />
           </button>
           {showIngredients && (
-            <p className="text-sm leading-relaxed m-0 pt-2 pb-1 fade-in" style={{ color: 'var(--ink-muted)' }}>
+            <p id="verdict-ingredients-panel" className="text-sm leading-relaxed m-0 pt-2 pb-1 fade-in" style={{ color: 'var(--ink-muted)' }}>
               {summary.ingredientsText || 'No ingredient list submitted yet for this product.'}
             </p>
           )}

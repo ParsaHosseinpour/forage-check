@@ -239,6 +239,7 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
                     type="button"
                     onClick={() => setOpenScale((cur) => (cur === key ? null : key))}
                     aria-expanded={isOpen}
+                    aria-controls={`profile-scale-${key}`}
                     className="w-full flex items-center justify-between py-3 px-1 text-left cursor-pointer"
                   >
                     <span className="text-[15px] font-semibold" style={{ color: 'var(--ink)' }}>
@@ -246,6 +247,7 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
                     </span>
                     <ChevronDown
                       size={16}
+                      aria-hidden="true"
                       style={{
                         color: 'var(--ink)',
                         transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
@@ -254,7 +256,7 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-1 pb-3.5 space-y-2.5 fade-in">
+                    <div id={`profile-scale-${key}`} className="px-1 pb-3.5 space-y-2.5 fade-in">
                       <p className="text-[13px] leading-relaxed m-0" style={{ color: 'var(--ink-muted)' }}>
                         {info.description}
                       </p>

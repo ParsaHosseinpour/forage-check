@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { SCALE_INFO } from '../../lib/scaleInfo'
 import Button from './Button'
@@ -9,15 +9,26 @@ import Button from './Button'
  */
 export default function ScaleInfoSheet({ scale, onClose }) {
   const info = scale ? SCALE_INFO[scale] : null
+  const closeBtnRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!info) return undefined
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    closeBtnRef.current?.focus()
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current?.()
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [info, onClose])
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      opener?.focus?.()
+    }
+  }, [info])
 
   if (!info) return null
 
@@ -46,6 +57,7 @@ export default function ScaleInfoSheet({ scale, onClose }) {
             {info.title}
           </h2>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close"

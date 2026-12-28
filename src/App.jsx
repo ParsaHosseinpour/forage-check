@@ -172,7 +172,11 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen grid place-items-center" style={{ background: 'var(--bg)' }}>
+      <div
+        role="status"
+        className="min-h-screen grid place-items-center"
+        style={{ background: 'var(--bg)' }}
+      >
         <span className="spinner" style={{ width: 24, height: 24, color: 'var(--brand)' }} aria-label="Loading Forage Check" />
       </div>
     )

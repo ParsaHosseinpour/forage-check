@@ -14,6 +14,13 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
   const [error, setError] = useState('')
 
   useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    return () => {
+      opener?.focus?.()
+    }
+  }, [])
+
+  useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === 'Escape' && !saving) onClose()
     }
