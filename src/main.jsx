@@ -8,7 +8,9 @@ import PwaUpdater from './components/ui/PwaUpdater.jsx'
 import { isSupabaseConfigured } from './lib/supabaseConfig'
 import { initInstallPrompt } from './lib/installPrompt'
 import { installChunkRecovery } from './lib/chunkRecovery'
+import { applyRouteSeo } from './lib/seo'
 
+applyRouteSeo(window.location.pathname)
 installChunkRecovery()
 initInstallPrompt()
 

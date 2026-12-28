@@ -15,7 +15,7 @@ export default defineConfig({
         id: '/',
         name: 'Forage Check',
         short_name: 'Forage Check',
-        description: 'Scan a grocery barcode for a calm one-glance nutrition label summary and add it to your Forage fridge.',
+        description: 'Check grocery barcodes for Nutri-Score, NOVA, and factual label flags, then add items straight to your Forage fridge.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
@@ -32,7 +32,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
-        globIgnores: ['wasm/**'],
+        globIgnores: ['wasm/**', 'og-image.png'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [
           /^\/wasm\//,
@@ -40,6 +40,7 @@ export default defineConfig({
           /^\/assets\//,
           /^\/_vercel\//,
           /^\/robots\.txt$/,
+          /^\/og-image\.png$/,
         ],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
