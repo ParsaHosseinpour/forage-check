@@ -2,7 +2,7 @@ import { resolveProductName } from './productParser.js'
 
 const NUTRISCORE_META = {
   a: { grade: 'a', label: 'A', color: '#1E6B3E', tint: '#E6F2EA', ink: '#1E6B3E', text: '#FFFFFF' },
-  b: { grade: 'b', label: 'B', color: '#6DA843', tint: '#EEF6E8', ink: '#3B6E24', text: '#FFFFFF' },
+  b: { grade: 'b', label: 'B', color: '#6DA843', tint: '#EEF6E8', ink: '#3B6E24', text: '#2B2118' },
   c: { grade: 'c', label: 'C', color: '#FFD23F', tint: '#FFF5CC', ink: '#5C4600', text: '#2B2118' },
   d: { grade: 'd', label: 'D', color: '#F28A1E', tint: '#FDEBD7', ink: '#B85408', text: '#2B2118' },
   e: { grade: 'e', label: 'E', color: '#D8321F', tint: '#FCE8E6', ink: '#B3261E', text: '#FFFFFF' },
@@ -16,6 +16,8 @@ const NOVA_META = {
 }
 
 const DRINK_TAG_RE = /^en:(?:.*-(?:beverages|drinks|juices|nectars|sodas|waters|milks|teas|coffees|smoothies|shakes)|beverages|waters|juices|nectars|sodas|soft-drinks|fruit-juices|plant-based-beverages|milks|teas|coffees|energy-drinks|sports-drinks)$/i
+const NON_DRINK_TAG_RE = /^en:(?:ice-creams?|gelatos?|sorbets?|.*-oils?|oils?|olive-oils?|honeys?|syrups?|maple-syrups?|soups?|.*-soups?|sauces?|.*-sauces?|condiments?|salad-dressings?|dressings?|vinegars?|spreads?|.*-spreads?|jams?|yogurts?|yoghurts?|.*-yogurts?|.*-yoghurts?|frozen-desserts?|desserts?)$/i
+const NON_DRINK_NAME_RE = /\b(?:ice cream|gelato|sorbet|olive oil|vegetable oil|coconut oil|sesame oil|oil|honey|maple syrup|syrup|soup|sauce|ketchup|mayo|mayonnaise|mustard|vinegar|yogurt|yoghurt|cream cheese|dressing|pesto|salsa|gravy|broth|stock|jam|spread)\b/i
 const LIQUID_QTY_RE = /\b\d+(?:[.,]\d+)?\s*(?:ml|cl|l|litre|litres|liter|liters|fl\s*oz)\b/i
 
 function toFiniteNumber(val) {
@@ -51,21 +53,42 @@ export function normalizeNova(raw) {
 
 /** Detect beverages so objective sugar/fat/salt thresholds apply per 100 ml. */
 export function isDrinkProduct(product) {
-  const tags = Array.isArray(product?.categories_tags) ? product.categories_tags : []
-  if (tags.some((t) => DRINK_TAG_RE.test(String(t || '').trim()))) {
+  const tags = Array.isArray(product?.categories_tags)
+    ? product.categories_tags.map((t) => String(t || '').trim())
+    : []
+  const hasNonDrinkTag = tags.some((t) => NON_DRINK_TAG_RE.test(t))
+  if (hasNonDrinkTag) return false
+
+  if (tags.some((t) => DRINK_TAG_RE.test(t))) {
     return true
   }
+
+  const nameBlob = [product?.product_name, product?.product_name_en, product?.generic_name]
+    .filter((v) => typeof v === 'string')
+    .join(' ')
+  if (nameBlob && NON_DRINK_NAME_RE.test(nameBlob)) {
+    return false
+  }
+
   const qty = String(product?.quantity ?? '').trim()
   return LIQUID_QTY_RE.test(qty)
 }
 
-/** Resolve energy kcal per 100g/ml, converting kJ only when kcal is absent. */
+/** Resolve energy kcal per 100g/ml, honoring `energy_unit` before converting kJ. */
 export function extractEnergyKcal(nutriments) {
   const kcal = toFiniteNumber(nutriments?.['energy-kcal_100g'])
   if (kcal !== null) return Math.round(kcal)
 
-  const kj = toFiniteNumber(nutriments?.['energy-kj_100g']) ?? toFiniteNumber(nutriments?.energy_100g)
-  if (kj !== null) return Math.round(kj / 4.184)
+  const kjExplicit = toFiniteNumber(nutriments?.['energy-kj_100g'])
+  if (kjExplicit !== null) return Math.round(kjExplicit / 4.184)
+
+  const energy = toFiniteNumber(nutriments?.energy_100g)
+  if (energy !== null) {
+    const unit = typeof nutriments?.energy_unit === 'string'
+      ? nutriments.energy_unit.trim().toLowerCase()
+      : ''
+    return unit === 'kcal' ? Math.round(energy) : Math.round(energy / 4.184)
+  }
 
   return null
 }
@@ -283,6 +306,7 @@ export function sanitizeImageUrl(value) {
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol !== 'https:') return null
+    if (parsed.username || parsed.password || parsed.port) return null
     if (!ALLOWED_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) return null
     return parsed.toString()
   } catch {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildProductSummary,
+  extractEnergyKcal,
   formatAdditives,
   formatAllergens,
   getFactualFlags,
@@ -8,11 +9,12 @@ import {
   isDrinkProduct,
   normalizeNova,
   normalizeNutriscore,
+  sanitizeImageUrl,
 } from './verdict.js'
 
 describe('verdict formatter', () => {
-  it('normalizes Nutri-Score and NOVA safely for missing or invalid inputs', () => {
-    expect(normalizeNutriscore('B')).toMatchObject({ grade: 'b', label: 'B' })
+  it('normalizes Nutri-Score and NOVA safely with AA-contrasting B ink', () => {
+    expect(normalizeNutriscore('B')).toMatchObject({ grade: 'b', label: 'B', text: '#2B2118' })
     expect(normalizeNutriscore(null)).toMatchObject({ grade: null, label: '—' })
     expect(normalizeNutriscore('Z')).toMatchObject({ grade: null, label: '—' })
 
@@ -20,10 +22,29 @@ describe('verdict formatter', () => {
     expect(normalizeNova(undefined)).toMatchObject({ group: null, shortLabel: 'NOVA —', tone: 'neutral' })
   })
 
-  it('detects drinks from categories_tags or liquid quantities', () => {
+  it('detects drinks while excluding non-drink volume items', () => {
     expect(isDrinkProduct({ categories_tags: ['en:orange-juices'] })).toBe(true)
     expect(isDrinkProduct({ quantity: '330 ml' })).toBe(true)
     expect(isDrinkProduct({ quantity: '500 g', categories_tags: ['en:yogurts'] })).toBe(false)
+
+    expect(isDrinkProduct({ product_name: 'Extra Virgin Olive Oil', quantity: '750 ml' })).toBe(false)
+    expect(isDrinkProduct({ product_name: 'Vanilla Ice Cream', quantity: '1 L' })).toBe(false)
+    expect(isDrinkProduct({ product_name: 'Raw Honey', quantity: '340 ml' })).toBe(false)
+    expect(isDrinkProduct({ product_name: 'Tomato Soup', quantity: '500 ml' })).toBe(false)
+    expect(isDrinkProduct({ product_name: 'Soy Sauce', quantity: '250 ml' })).toBe(false)
+    expect(isDrinkProduct({ product_name: 'Mystery Tub', quantity: '500 ml', categories_tags: ['en:ice-creams'] })).toBe(false)
+  })
+
+  it('honors energy_unit before converting energy_100g from kJ', () => {
+    expect(extractEnergyKcal({ energy_100g: 250, energy_unit: 'kcal' })).toBe(250)
+    expect(extractEnergyKcal({ energy_100g: 418.4, energy_unit: 'kj' })).toBe(100)
+    expect(extractEnergyKcal({ energy_100g: 418.4 })).toBe(100)
+  })
+
+  it('rejects credentials and custom ports in image URLs', () => {
+    expect(sanitizeImageUrl('https://images.openfoodfacts.org/ok.jpg')).toBe('https://images.openfoodfacts.org/ok.jpg')
+    expect(sanitizeImageUrl('https://user:pass@images.openfoodfacts.org/bad.jpg')).toBeNull()
+    expect(sanitizeImageUrl('https://images.openfoodfacts.org:8443/bad.jpg')).toBeNull()
   })
 
   it('formats nutrient grid with sodium->salt fallback and never emits NaN or undefined', () => {

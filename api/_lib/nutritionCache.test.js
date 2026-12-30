@@ -3,6 +3,7 @@ import {
   FOUND_TTL_MS,
   NOT_FOUND_TTL_MS,
   compactTags,
+  createNutritionCacheClient,
   rowToProduct,
   sanitizeImageUrl,
   sanitizeNovaGroup,
@@ -17,12 +18,15 @@ describe('api/_lib/nutritionCache', () => {
     expect(NOT_FOUND_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000)
   })
 
-  it('prefers English tags, lowercases, deduplicates, and caps tag arrays', () => {
+  it('prefers English tags, lowercases, deduplicates, and caps raw and output tag arrays', () => {
     const tags = compactTags(
       ['fr:yaourts', 'en:dairies', 'EN:DAIRIES', 'de:milch', 'en:yogurts', ''],
       3,
     )
     expect(tags).toEqual(['en:dairies', 'en:yogurts', 'fr:yaourts'])
+
+    const huge = Array.from({ length: 500 }, (_, i) => (i < 400 ? `de:tag-${i}` : `en:late-${i}`))
+    expect(compactTags(huge, 3)).toEqual(['de:tag-0', 'de:tag-1', 'de:tag-2'])
   })
 
   it('validates Nutri-Score grades and NOVA groups strictly', () => {
@@ -39,19 +43,25 @@ describe('api/_lib/nutritionCache', () => {
     expect(sanitizeNovaGroup('')).toBeNull()
   })
 
-  it('allows only HTTPS Open Food Facts image hosts', () => {
+  it('allows only clean HTTPS Open Food Facts image hosts without credentials or custom ports', () => {
     expect(
       sanitizeImageUrl('https://images.openfoodfacts.org/images/products/123/front_en.jpg'),
     ).toBe('https://images.openfoodfacts.org/images/products/123/front_en.jpg')
     expect(sanitizeImageUrl('http://images.openfoodfacts.org/a.jpg')).toBeNull()
+    expect(sanitizeImageUrl('https://user:pass@images.openfoodfacts.org/a.jpg')).toBeNull()
+    expect(sanitizeImageUrl('https://images.openfoodfacts.org:8443/a.jpg')).toBeNull()
     expect(sanitizeImageUrl('https://evil.example.com/tracker.png')).toBeNull()
     expect(sanitizeImageUrl('javascript:alert(1)')).toBeNull()
   })
 
-  it('sanitizes nutriments to finite allowed per-100g keys only', () => {
+  it('sanitizes nutriments with realistic bounds and preserves energy_unit', () => {
     const cleaned = sanitizeNutriments({
       'energy-kcal_100g': '245.6789',
+      'energy-kj_100g': 5000,
+      energy_100g: 1024,
+      energy_unit: 'KCAL',
       sugars_100g: 12.4,
+      fat_100g: 105,
       'saturated-fat_100g': -1,
       salt_100g: Number.NaN,
       proteins_100g: 8,
@@ -60,16 +70,21 @@ describe('api/_lib/nutritionCache', () => {
     })
     expect(cleaned).toEqual({
       'energy-kcal_100g': 245.679,
+      energy_100g: 1024,
+      energy_unit: 'kcal',
       sugars_100g: 12.4,
       proteins_100g: 8,
     })
+
+    expect(sanitizeNutriments({ 'energy-kcal_100g': 1500, energy_unit: 'watts' })).toEqual({})
   })
 
-  it('sanitizes product payloads and drops entries missing any name', () => {
+  it('forces fallbackCode and drops entries missing any name', () => {
     expect(sanitizeProductPayload({ brands: 'Acme' }, '12345678')).toBeNull()
 
     const out = sanitizeProductPayload(
       {
+        code: '9999999999999',
         product_name: ' Greek Yogurt ',
         brands: 'Fage',
         quantity: '500 g',
@@ -97,6 +112,31 @@ describe('api/_lib/nutritionCache', () => {
     })
   })
 
+  it('logs DB errors safely without throwing or returning stale data', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mockSupabase = {
+      from: () => ({
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: '57014', message: 'timeout' } }) }) }),
+        upsert: async () => ({ error: { code: '42501', message: 'rls denied' } }),
+      }),
+      rpc: async () => ({ error: { code: 'XX000', message: 'rpc fail' } }),
+    }
+    const client = createNutritionCacheClient({
+      createClientImpl: () => mockSupabase,
+      config: { url: 'https://example.supabase.co', serviceKey: 'service-key', configured: true },
+      random: () => 0.99,
+    })
+
+    expect(await client.read('12345678')).toBeNull()
+    await client.writeFound('12345678', { product_name: 'Milk' }, FOUND_TTL_MS)
+    await client.writeNotFound('87654321', NOT_FOUND_TTL_MS)
+    await client.touchHit('12345678')
+
+    expect(errorSpy).toHaveBeenCalledTimes(4)
+    expect(errorSpy.mock.calls[0][1]).toBe('57014')
+    errorSpy.mockRestore()
+  })
+
   it('maps stored cache rows back to safe API product objects', () => {
     expect(rowToProduct(null)).toBeNull()
     expect(rowToProduct({ code: '12345678', product_name: null })).toBeNull()
@@ -117,6 +157,5 @@ describe('api/_lib/nutritionCache', () => {
       nova_group: 1,
       nutriments: { fiber_100g: 10 },
     })
-    vi.clearAllMocks()
   })
 })

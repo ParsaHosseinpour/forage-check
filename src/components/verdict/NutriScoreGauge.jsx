@@ -3,7 +3,7 @@ import { Info } from 'lucide-react'
 
 const WEDGES = [
   { key: 'a', label: 'A', color: '#1E6B3E', text: '#FFFFFF', startDeg: 180, endDeg: 144, needleDeg: -72 },
-  { key: 'b', label: 'B', color: '#6DA843', text: '#FFFFFF', startDeg: 144, endDeg: 108, needleDeg: -36 },
+  { key: 'b', label: 'B', color: '#6DA843', text: '#2B2118', startDeg: 144, endDeg: 108, needleDeg: -36 },
   { key: 'c', label: 'C', color: '#FFD23F', text: '#2B2118', startDeg: 108, endDeg: 72, needleDeg: 0 },
   { key: 'd', label: 'D', color: '#F28A1E', text: '#2B2118', startDeg: 72, endDeg: 36, needleDeg: 36 },
   { key: 'e', label: 'E', color: '#D8321F', text: '#FFFFFF', startDeg: 36, endDeg: 0, needleDeg: 72 },
@@ -126,7 +126,6 @@ export default function NutriScoreGauge({ grade, onInfo }) {
       <svg
         viewBox="0 0 180 94"
         className="block w-full max-w-[172px] h-auto overflow-visible"
-        role="img"
         aria-hidden="true"
       >
         {WEDGES.map((w, idx) => {

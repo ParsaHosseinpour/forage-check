@@ -70,10 +70,25 @@ describe('productParser', () => {
     expect(payload).not.toHaveProperty('expiry_date')
   })
 
-  it('rejects empty names, missing user IDs, invalid dates, and negative quantities', () => {
+  it('clears unit to null when quantity is blank or zero', () => {
+    expect(buildFridgeInsertPayload({ name: 'Oats', quantity: '', unit: 'g' }, 'u1')).toMatchObject({
+      quantity: null,
+      unit: null,
+    })
+    expect(buildFridgeInsertPayload({ name: 'Oats', quantity: 0, unit: 'ml' }, 'u1')).toMatchObject({
+      quantity: null,
+      unit: null,
+    })
+  })
+
+  it('rejects empty/oversized names, missing user IDs, invalid dates, units, and out-of-range quantities', () => {
     expect(() => buildFridgeInsertPayload({ name: '   ' }, 'u1')).toThrow()
+    expect(() => buildFridgeInsertPayload({ name: 'a'.repeat(201) }, 'u1')).toThrow()
     expect(() => buildFridgeInsertPayload({ name: 'Oats' }, '')).toThrow()
     expect(() => buildFridgeInsertPayload({ name: 'Oats', quantity: -5 }, 'u1')).toThrow()
+    expect(() => buildFridgeInsertPayload({ name: 'Oats', quantity: 100001 }, 'u1')).toThrow()
+    expect(() => buildFridgeInsertPayload({ name: 'Oats', quantity: 1, unit: 'buckets' }, 'u1')).toThrow()
     expect(() => buildFridgeInsertPayload({ name: 'Oats', expires_on: '01/05/2027' }, 'u1')).toThrow()
+    expect(() => buildFridgeInsertPayload({ name: 'Oats', expires_on: '2027-02-30' }, 'u1')).toThrow()
   })
 })

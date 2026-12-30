@@ -235,6 +235,21 @@ export function toFridgeDraft(product) {
   }
 }
 
+const VALID_UNITS = new Set(UNITS.filter(Boolean))
+const MAX_NAME_LEN = 200
+const MAX_QUANTITY = 100_000
+
+function isValidCalendarDate(isoDate) {
+  if (!ISO_DATE_RE.test(isoDate)) return false
+  const [y, m, d] = isoDate.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  )
+}
+
 /**
  * Build the exact Supabase `public.fridge_items` insert row matching Forage's
  * live schema:
@@ -244,18 +259,29 @@ export function toFridgeDraft(product) {
 export function buildFridgeInsertPayload(draft, userId) {
   const cleanName = String(draft?.name ?? '').trim()
   if (!cleanName) throw new Error('Enter a product name.')
+  if (cleanName.length > MAX_NAME_LEN) {
+    throw new Error(`Product name must be ${MAX_NAME_LEN} characters or fewer.`)
+  }
   if (!userId) throw new Error('Please sign in to save items to Forage.')
 
   const rawQty = draft?.quantity === '' || draft?.quantity == null ? null : Number(draft.quantity)
   if (rawQty !== null && (!Number.isFinite(rawQty) || rawQty < 0)) {
     throw new Error('Quantity must be a valid positive number.')
   }
+  if (rawQty !== null && rawQty > MAX_QUANTITY) {
+    throw new Error(`Quantity must be ${MAX_QUANTITY.toLocaleString()} or less.`)
+  }
+
+  const rawUnit = String(draft?.unit ?? '').trim()
+  if (rawUnit && !VALID_UNITS.has(rawUnit)) {
+    throw new Error('Choose a valid unit.')
+  }
 
   let quantity = null
-  let unit = draft?.unit ? String(draft.unit).trim() : null
+  let unit = null
   if (rawQty !== null && rawQty > 0) {
-    if (unit) {
-      const base = toBaseUnit(rawQty, unit)
+    if (rawUnit) {
+      const base = toBaseUnit(rawQty, rawUnit)
       quantity = base.amount
       unit = base.unit
     } else {
@@ -265,15 +291,15 @@ export function buildFridgeInsertPayload(draft, userId) {
 
   const category = VALID_CATEGORIES.has(draft?.category) ? draft.category : 'other'
   const rawExpiry = String(draft?.expires_on ?? '').trim()
-  if (rawExpiry && !ISO_DATE_RE.test(rawExpiry)) {
-    throw new Error('Use-by date must be YYYY-MM-DD.')
+  if (rawExpiry && !isValidCalendarDate(rawExpiry)) {
+    throw new Error('Use-by date must be a valid calendar date (YYYY-MM-DD).')
   }
 
   return {
     user_id: userId,
     name: cleanName,
     quantity,
-    unit: unit || null,
+    unit,
     category,
     ...(rawExpiry ? { expires_on: rawExpiry } : {}),
   }

@@ -1,6 +1,6 @@
 import { sanitizeImageUrl } from './verdict.js'
 
-const HISTORY_KEY = 'forage-check:v1:history'
+const HISTORY_KEY_PREFIX = 'forage-check:v1:history'
 const MAX_ENTRIES = 50
 
 function getStorage() {
@@ -11,10 +11,25 @@ function getStorage() {
   }
 }
 
-export function readHistory(storage = getStorage()) {
-  if (!storage) return []
+export function getHistoryStorageKey(userId) {
+  const cleanId = String(userId ?? '').trim()
+  return cleanId ? `${HISTORY_KEY_PREFIX}:${cleanId}` : null
+}
+
+function isQuotaError(err) {
+  return (
+    err?.name === 'QuotaExceededError' ||
+    err?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    err?.code === 22 ||
+    err?.code === 1014
+  )
+}
+
+export function readHistory(userId, storage = getStorage()) {
+  const key = getHistoryStorageKey(userId)
+  if (!storage || !key) return []
   try {
-    const raw = storage.getItem(HISTORY_KEY)
+    const raw = storage.getItem(key)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -33,20 +48,34 @@ export function readHistory(storage = getStorage()) {
   }
 }
 
-function writeHistory(next, storage) {
-  if (!storage) return
+function writeHistory(key, next, storage) {
+  if (!storage || !key) return { ok: false, entries: next }
   try {
-    storage.setItem(HISTORY_KEY, JSON.stringify(next))
-  } catch {
-    // Storage quota full or blocked — keep app calm and functional.
+    storage.setItem(key, JSON.stringify(next))
+    return { ok: true, entries: next }
+  } catch (err) {
+    if (isQuotaError(err) && next.length > 1) {
+      // Prune oldest entries and retry once when localStorage hits quota.
+      const pruned = next.slice(0, Math.max(1, Math.floor(next.length / 2)))
+      try {
+        storage.setItem(key, JSON.stringify(pruned))
+        return { ok: true, entries: pruned, pruned: true }
+      } catch {
+        return { ok: false, entries: next }
+      }
+    }
+    return { ok: false, entries: next }
   }
 }
 
-export function recordHistoryEntry(product, { storage = getStorage(), now = Date.now() } = {}) {
+export function recordHistoryEntry(product, { userId, storage = getStorage(), now = Date.now() } = {}) {
+  const key = getHistoryStorageKey(userId)
   const code = String(product?.code ?? '').trim()
-  if (!code || !product) return readHistory(storage)
+  if (!key || !code || !product) {
+    return { ok: false, entries: readHistory(userId, storage) }
+  }
 
-  const existingList = readHistory(storage)
+  const existingList = readHistory(userId, storage)
   const prev = existingList.find((entry) => entry.code === code)
   const current = existingList.filter((entry) => entry.code !== code)
   const imageUrl = sanitizeImageUrl(product?.image_front_small_url || prev?.imageUrl)
@@ -60,38 +89,40 @@ export function recordHistoryEntry(product, { storage = getStorage(), now = Date
     product,
   }
   const next = [entry, ...current].slice(0, MAX_ENTRIES)
-  writeHistory(next, storage)
-  return next
+  return writeHistory(key, next, storage)
 }
 
-export function markHistoryAddedToForage(code, { storage = getStorage(), now = Date.now() } = {}) {
+export function markHistoryAddedToForage(code, { userId, storage = getStorage(), now = Date.now() } = {}) {
+  const key = getHistoryStorageKey(userId)
   const cleanCode = String(code ?? '').trim()
-  if (!cleanCode) return readHistory(storage)
+  if (!key || !cleanCode) {
+    return { ok: false, entries: readHistory(userId, storage) }
+  }
 
-  const next = readHistory(storage).map((entry) =>
+  const next = readHistory(userId, storage).map((entry) =>
     entry.code === cleanCode
       ? { ...entry, addedToForage: true, addedAt: new Date(now).toISOString() }
       : entry,
   )
-  writeHistory(next, storage)
-  return next
+  return writeHistory(key, next, storage)
 }
 
-export function removeHistoryEntry(code, storage = getStorage()) {
-  const next = readHistory(storage).filter((entry) => entry.code !== code)
-  writeHistory(next, storage)
-  return next
+export function removeHistoryEntry(code, { userId, storage = getStorage() } = {}) {
+  const key = getHistoryStorageKey(userId)
+  if (!key) return { ok: false, entries: [] }
+  const next = readHistory(userId, storage).filter((entry) => entry.code !== code)
+  return writeHistory(key, next, storage)
 }
 
-export function clearHistory(storage = getStorage()) {
-  if (storage) {
-    try {
-      storage.removeItem(HISTORY_KEY)
-    } catch {
-      // ignore
-    }
+export function clearHistory({ userId, storage = getStorage() } = {}) {
+  const key = getHistoryStorageKey(userId)
+  if (!key || !storage) return { ok: false, entries: [] }
+  try {
+    storage.removeItem(key)
+    return { ok: true, entries: [] }
+  } catch {
+    return { ok: false, entries: [] }
   }
-  return []
 }
 
 export function formatRelativeTime(iso, now = Date.now()) {

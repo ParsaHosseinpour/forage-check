@@ -1,17 +1,24 @@
 /**
  * Lightweight, memory-bounded sliding-window rate limiter for Vercel serverless
  * functions ($0 extra infra). Protects warm instances from burst loops and auth
- * flooding. Pair with Vercel Firewall rate limiting for distributed edge caps.
+ * flooding. Maintains LRU order on hits so flooding > maxKeys cannot evict
+ * actively rate-limited keys. Pair with Vercel Firewall rate limiting for
+ * distributed edge caps.
  */
 export function createRateLimiter({ maxRequests, windowMs, maxKeys = 5_000 }) {
   const buckets = new Map()
+
+  const touch = (key, timestamps) => {
+    buckets.delete(key)
+    buckets.set(key, timestamps)
+  }
 
   const prune = (now) => {
     const cutoff = now - windowMs
     for (const [key, timestamps] of buckets) {
       const fresh = timestamps.filter((t) => t > cutoff)
       if (fresh.length === 0) buckets.delete(key)
-      else buckets.set(key, fresh)
+      else if (fresh.length !== timestamps.length) buckets.set(key, fresh)
     }
     while (buckets.size > maxKeys) {
       const oldestKey = buckets.keys().next().value
@@ -28,13 +35,12 @@ export function createRateLimiter({ maxRequests, windowMs, maxKeys = 5_000 }) {
 
       if (fresh.length >= maxRequests) {
         const retryAfterMs = Math.max(1_000, fresh[0] + windowMs - now)
-        buckets.set(safeKey, fresh)
+        touch(safeKey, fresh)
         return { allowed: false, remaining: 0, retryAfterSec: Math.ceil(retryAfterMs / 1_000) }
       }
 
       fresh.push(now)
-      buckets.delete(safeKey)
-      buckets.set(safeKey, fresh)
+      touch(safeKey, fresh)
 
       if (buckets.size > maxKeys) prune(now)
 
@@ -51,6 +57,7 @@ export function createRateLimiter({ maxRequests, windowMs, maxKeys = 5_000 }) {
         buckets.delete(safeKey)
         return { allowed: true, remaining: maxRequests, retryAfterSec: 0 }
       }
+      touch(safeKey, fresh)
       if (fresh.length >= maxRequests) {
         const retryAfterMs = Math.max(1_000, fresh[0] + windowMs - now)
         return { allowed: false, remaining: 0, retryAfterSec: Math.ceil(retryAfterMs / 1_000) }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowUpRight, Eye, EyeOff } from 'lucide-react'
 import {
   signIn,
@@ -37,6 +37,7 @@ export default function AuthView() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [showResend, setShowResend] = useState(false)
+  const submittingRef = useRef(false)
   // Cloudflare Turnstile (active when VITE_TURNSTILE_SITE_KEY is configured)
   const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim()
   const [captchaToken, setCaptchaToken] = useState('')
@@ -62,10 +63,12 @@ export default function AuthView() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (submittingRef.current) return
     if (turnstileSiteKey && !captchaToken) {
       setError('Please complete the security check first.')
       return
     }
+    submittingRef.current = true
     setError('')
     setNotice('')
     setShowResend(false)
@@ -92,11 +95,14 @@ export default function AuthView() {
       }
     } finally {
       if (turnstileSiteKey) setCaptchaReset((n) => n + 1)
+      submittingRef.current = false
       setLoading(false)
     }
   }
 
   const handleGoogle = async () => {
+    if (submittingRef.current) return
+    submittingRef.current = true
     setError('')
     setNotice('')
     setGoogleLoading(true)
@@ -105,15 +111,18 @@ export default function AuthView() {
       if (err) throw err
     } catch (err) {
       setError(err?.message || 'Could not start Google sign-in.')
+      submittingRef.current = false
       setGoogleLoading(false)
     }
   }
 
   const handleResend = async () => {
+    if (submittingRef.current) return
     if (turnstileSiteKey && !captchaToken) {
       setError('Please complete the security check first.')
       return
     }
+    submittingRef.current = true
     setLoading(true)
     setError('')
     try {
@@ -125,6 +134,7 @@ export default function AuthView() {
       setError(formatAuthError(err))
     } finally {
       if (turnstileSiteKey) setCaptchaReset((n) => n + 1)
+      submittingRef.current = false
       setLoading(false)
     }
   }

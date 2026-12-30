@@ -6,18 +6,24 @@ import { normalizeNutriscore, sanitizeImageUrl } from '../../lib/verdict'
  * Falls back cleanly to a colored Nutri-Score square when no image exists or fails to load.
  */
 export default function ProductThumb({ entry, product, size = 48 }) {
-  const [imgFailed, setImgFailed] = useState(false)
+  const [failedUrl, setFailedUrl] = useState(null)
   const target = product || entry?.product || {}
   const score = normalizeNutriscore(target.nutriscore_grade)
   const imageUrl = sanitizeImageUrl(entry?.imageUrl || target.image_front_small_url)
-  const showImage = Boolean(imageUrl && !imgFailed)
+  const showImage = Boolean(imageUrl && failedUrl !== imageUrl)
 
   const gradeBg = score.grade ? score.color : 'var(--bg-sunk)'
-  const gradeInk = score.grade === 'c' ? '#2B2118' : score.grade ? '#FFFFFF' : 'var(--ink-muted)'
+  const gradeInk =
+    score.grade === 'b' || score.grade === 'c'
+      ? '#2B2118'
+      : score.grade
+        ? '#FFFFFF'
+        : 'var(--ink-muted)'
 
   if (!showImage) {
     return (
       <span
+        role="img"
         className="rounded-[10px] grid place-items-center font-bold shrink-0 border-[1.5px]"
         style={{
           width: size,
@@ -45,11 +51,12 @@ export default function ProductThumb({ entry, product, size = 48 }) {
         alt=""
         loading="lazy"
         referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
+        onError={() => setFailedUrl(imageUrl)}
         className="w-full h-full rounded-[10px] object-contain bg-white border-[1.5px] p-0.5 block"
         style={{ borderColor: 'var(--ink)' }}
       />
       <span
+        role="img"
         className="absolute -bottom-1 -right-1 rounded-[6px] grid place-items-center font-bold border-[1.5px] leading-none"
         style={{
           width: badgeSize,

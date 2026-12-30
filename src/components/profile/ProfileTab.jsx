@@ -41,10 +41,15 @@ export default function ProfileTab({ user, entries = [], onClearHistory, onError
 
   const handleSignOut = async () => {
     setSigningOut(true)
-    const { error } = await signOut()
-    if (error) {
+    try {
+      const { error } = await signOut()
+      if (error) {
+        onError?.(error.message || 'Could not sign out.')
+      }
+    } catch (err) {
+      onError?.(err?.message || 'Could not sign out.')
+    } finally {
       setSigningOut(false)
-      onError?.(error.message || 'Could not sign out.')
     }
   }
 

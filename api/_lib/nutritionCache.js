@@ -6,6 +6,7 @@ export const NOT_FOUND_TTL_MS = 7 * 24 * 60 * 60 * 1_000  // 7 days
 const MAX_CATEGORIES = 25
 const MAX_ALLERGENS = 40
 const MAX_ADDITIVES = 60
+const MAX_RAW_TAGS = 200
 const MAX_NUTRIMENTS_BYTES = 4_096
 const PRUNE_MAX_ROWS = 50_000
 const PRUNE_SAMPLE_RATE = 0.01 // ~1% of writes opportunistically prune
@@ -17,19 +18,20 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'static.openfoodfacts.org',
 ])
 
-const NUTRIMENT_KEYS = [
-  'energy-kcal_100g',
-  'energy-kj_100g',
-  'energy_100g',
-  'sugars_100g',
-  'saturated-fat_100g',
-  'fat_100g',
-  'salt_100g',
-  'sodium_100g',
-  'proteins_100g',
-  'fiber_100g',
-  'carbohydrates_100g',
-]
+const NUTRIMENT_MAX = {
+  'energy-kcal_100g': 1_000,
+  'energy-kj_100g': 4_200,
+  energy_100g: 4_200,
+  sugars_100g: 100,
+  'saturated-fat_100g': 100,
+  fat_100g: 100,
+  salt_100g: 100,
+  sodium_100g: 100,
+  proteins_100g: 100,
+  fiber_100g: 100,
+  carbohydrates_100g: 100,
+}
+const NUTRIMENT_KEYS = Object.keys(NUTRIMENT_MAX)
 
 const SELECT_COLS = [
   'code',
@@ -51,6 +53,11 @@ const SELECT_COLS = [
   'expires_at',
 ].join(', ')
 
+function logDbError(action, error) {
+  const detail = error?.code || error?.message || 'unknown error'
+  console.error(`[nutritionCache] ${action} failed:`, String(detail).slice(0, 160))
+}
+
 function clampText(value, maxLen) {
   if (typeof value !== 'string') return ''
   return value.trim().slice(0, maxLen)
@@ -61,7 +68,9 @@ export function compactTags(tags, limit = MAX_CATEGORIES) {
   if (!Array.isArray(tags)) return []
   const cleaned = []
   const seen = new Set()
-  const sorted = [...tags]
+  // Cap raw array length before copying/sorting to bound CPU and memory.
+  const capped = tags.slice(0, Math.max(limit * 4, MAX_RAW_TAGS))
+  const sorted = capped
     .filter((t) => typeof t === 'string')
     .map((t) => t.trim().toLowerCase().slice(0, 120))
     .filter((t) => t.length > 0)
@@ -99,6 +108,7 @@ export function sanitizeImageUrl(value) {
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol !== 'https:') return null
+    if (parsed.username || parsed.password || parsed.port) return null
     if (!ALLOWED_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) return null
     return parsed.toString()
   } catch {
@@ -113,8 +123,13 @@ export function sanitizeNutriments(raw) {
     const val = raw[key]
     if (val === null || val === undefined || val === '') continue
     const num = Number(val)
-    if (!Number.isFinite(num) || num < 0 || num > 100_000) continue
+    const max = NUTRIMENT_MAX[key]
+    if (!Number.isFinite(num) || num < 0 || num > max) continue
     result[key] = Math.round(num * 1000) / 1000
+  }
+  const rawUnit = typeof raw.energy_unit === 'string' ? raw.energy_unit.trim().toLowerCase() : ''
+  if (rawUnit === 'kcal' || rawUnit === 'kj') {
+    result.energy_unit = rawUnit
   }
   const serialized = JSON.stringify(result)
   if (Buffer.byteLength(serialized, 'utf8') > MAX_NUTRIMENTS_BYTES) {
@@ -134,9 +149,11 @@ export function sanitizeProductPayload(product, fallbackCode) {
   const imageUrl = sanitizeImageUrl(product?.image_front_small_url)
   const nutriscoreGrade = sanitizeNutriscore(product?.nutriscore_grade)
   const novaGroup = sanitizeNovaGroup(product?.nova_group)
+  // Always key normalized payload to the validated lookup barcode so cache hits and misses agree.
+  const code = String(fallbackCode || product?.code || '').trim()
 
   return {
-    code: String(product?.code || fallbackCode || '').trim(),
+    code,
     product_name: effectiveName,
     ...(productNameEn ? { product_name_en: productNameEn } : {}),
     ...(genericName ? { generic_name: genericName } : {}),
@@ -184,9 +201,10 @@ export function createNutritionCacheClient({
   async function maybePrune() {
     if (random() >= PRUNE_SAMPLE_RATE) return
     try {
-      await supabase.rpc('prune_product_nutrition_cache', { p_max_rows: PRUNE_MAX_ROWS })
-    } catch {
-      // Opportunistic pruning must never block or fail a lookup.
+      const { error } = await supabase.rpc('prune_product_nutrition_cache', { p_max_rows: PRUNE_MAX_ROWS })
+      if (error) logDbError('prune', error)
+    } catch (err) {
+      logDbError('prune', err)
     }
   }
 
@@ -198,9 +216,13 @@ export function createNutritionCacheClient({
           .select(SELECT_COLS)
           .eq('code', code)
           .maybeSingle()
-        if (error || !data) return null
-        return data
-      } catch {
+        if (error) {
+          logDbError('read', error)
+          return null
+        }
+        return data || null
+      } catch (err) {
+        logDbError('read', err)
         return null
       }
     },
@@ -229,10 +251,11 @@ export function createNutritionCacheClient({
         last_hit_at: new Date(ts).toISOString(),
       }
       try {
-        await supabase.from('product_nutrition_cache').upsert(row, { onConflict: 'code' })
+        const { error } = await supabase.from('product_nutrition_cache').upsert(row, { onConflict: 'code' })
+        if (error) logDbError('writeFound', error)
         await maybePrune()
-      } catch {
-        // Cache write errors must not break the user's lookup.
+      } catch (err) {
+        logDbError('writeFound', err)
       }
     },
 
@@ -260,18 +283,20 @@ export function createNutritionCacheClient({
         last_hit_at: new Date(ts).toISOString(),
       }
       try {
-        await supabase.from('product_nutrition_cache').upsert(row, { onConflict: 'code' })
+        const { error } = await supabase.from('product_nutrition_cache').upsert(row, { onConflict: 'code' })
+        if (error) logDbError('writeNotFound', error)
         await maybePrune()
-      } catch {
-        // Cache write errors must not break the user's lookup.
+      } catch (err) {
+        logDbError('writeNotFound', err)
       }
     },
 
     async touchHit(code) {
       try {
-        await supabase.rpc('record_product_nutrition_cache_hit', { p_code: code })
-      } catch {
-        // Non-critical stats update.
+        const { error } = await supabase.rpc('record_product_nutrition_cache_hit', { p_code: code })
+        if (error) logDbError('touchHit', error)
+      } catch (err) {
+        logDbError('touchHit', err)
       }
     },
   }

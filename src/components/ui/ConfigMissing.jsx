@@ -3,7 +3,7 @@ import BrandWordmark from './BrandMark'
 export default function ConfigMissing() {
   return (
     <main className="min-h-screen flex items-center justify-center px-5 py-10" style={{ background: 'var(--bg)' }}>
-      <div className="hairline-card w-full max-w-md p-6 space-y-4" role="alert">
+      <div className="tactile-card w-full max-w-md p-6 space-y-4" role="alert">
         <BrandWordmark />
         <h1 className="text-[28px]">Supabase is not connected</h1>
         <p className="text-[15px] leading-relaxed" style={{ color: 'var(--ink-muted)' }}>

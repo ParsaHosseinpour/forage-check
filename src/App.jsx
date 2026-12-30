@@ -3,6 +3,7 @@ import { Camera, Clock, Download, ScanBarcode, User, X } from 'lucide-react'
 import { useAuth } from './hooks/useAuth'
 import { useInstallPrompt } from './hooks/useInstallPrompt'
 import { lookupProduct } from './lib/checkApi'
+import { signOut } from './lib/supabase'
 import { resolveProductName, validateBarcode } from './lib/productParser'
 import {
   clearHistory,
@@ -33,7 +34,29 @@ const TAB_META = {
 const TABS = [TAB_META.check, TAB_META.history, TAB_META.profile]
 
 export default function App() {
-  const { user, accessToken, loading: authLoading } = useAuth()
+  const { user, loading: authLoading } = useAuth()
+
+  if (authLoading) {
+    return (
+      <div
+        role="status"
+        className="min-h-screen grid place-items-center"
+        style={{ background: 'var(--bg)' }}
+      >
+        <span className="spinner" style={{ width: 24, height: 24, color: 'var(--brand)' }} aria-label="Loading Forage Check" />
+      </div>
+    )
+  }
+
+  if (!user) {
+    return <AuthView />
+  }
+
+  // Keying by user.id guarantees all local state resets on sign-out or account switch.
+  return <AuthenticatedApp key={user.id} user={user} />
+}
+
+function AuthenticatedApp({ user }) {
   const { canInstall, install } = useInstallPrompt()
 
   const [tab, setTab] = useState('check')
@@ -43,16 +66,18 @@ export default function App() {
   const [photoReading, setPhotoReading] = useState(false)
   const [photoError, setPhotoError] = useState('')
 
-  const [lookupState, setLookupState] = useState('idle') // idle | loading | found | not_found | error
+  const [lookupState, setLookupState] = useState('idle') // idle | loading | found | not_found | unauthorized | error
   const [activeCode, setActiveCode] = useState('')
   const [product, setProduct] = useState(null)
   const [cacheStatus, setCacheStatus] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
 
-  const [history, setHistory] = useState(() => readHistory())
+  const [history, setHistory] = useState(() => readHistory(user.id))
   const [toast, setToast] = useState(null)
   const toastTimerRef = useRef(null)
+  const lookupSeqRef = useRef(0)
+  const lookupAbortRef = useRef(null)
   const manualInputRef = useRef(null)
   const photoInputRef = useRef(null)
 
@@ -67,6 +92,7 @@ export default function App() {
 
   useEffect(() => () => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    lookupAbortRef.current?.abort()
   }, [])
 
   const runLookup = useCallback(async (rawCode) => {
@@ -76,6 +102,12 @@ export default function App() {
       return
     }
 
+    lookupAbortRef.current?.abort()
+    const controller = new AbortController()
+    lookupAbortRef.current = controller
+    const seq = lookupSeqRef.current + 1
+    lookupSeqRef.current = seq
+
     setTab('check')
     setManualError('')
     setPhotoError('')
@@ -84,13 +116,23 @@ export default function App() {
     setErrorMessage('')
     setLookupState('loading')
 
-    const result = await lookupProduct(code, { accessToken })
+    const result = await lookupProduct(code, { signal: controller.signal })
+
+    if (seq !== lookupSeqRef.current || result.status === 'aborted') {
+      return
+    }
 
     if (result.status === 'found') {
       setProduct(result.product)
       setCacheStatus(result.cacheStatus || '')
       setLookupState('found')
-      setHistory(recordHistoryEntry(result.product))
+      const saved = recordHistoryEntry(result.product, { userId: user.id })
+      setHistory(saved.entries)
+      if (!saved.ok) {
+        showToast({ tone: 'info', message: 'Saved history is full on this browser.' })
+      } else if (saved.pruned) {
+        showToast({ tone: 'info', message: 'Trimmed older local history items to free storage.' })
+      }
       return
     }
     if (result.status === 'not_found') {
@@ -102,10 +144,15 @@ export default function App() {
       setManualError(result.message || 'Enter an 8–14 digit barcode.')
       return
     }
+    if (result.status === 'unauthorized') {
+      setErrorMessage(result.message || 'Your session expired. Please sign in again.')
+      setLookupState('unauthorized')
+      return
+    }
 
     setErrorMessage(result.message || 'Could not look up that barcode right now.')
     setLookupState('error')
-  }, [accessToken])
+  }, [showToast, user.id])
 
   const handleManualSubmit = (e) => {
     e.preventDefault()
@@ -119,6 +166,9 @@ export default function App() {
   }
 
   const handleReset = () => {
+    lookupSeqRef.current += 1
+    lookupAbortRef.current?.abort()
+    lookupAbortRef.current = null
     setLookupState('idle')
     setProduct(null)
     setActiveCode('')
@@ -139,6 +189,10 @@ export default function App() {
     e.target.value = ''
     if (!file) return
 
+    lookupSeqRef.current += 1
+    lookupAbortRef.current?.abort()
+    lookupAbortRef.current = null
+
     setTab('check')
     setPhotoError('')
     setManualError('')
@@ -154,14 +208,21 @@ export default function App() {
       }
       setManualCode(code)
       await runLookup(code)
-    } catch {
-      setPhotoError('Could not read a barcode from that photo. Try another shot or type the digits.')
+    } catch (err) {
+      setPhotoError(
+        err?.userFacing && err?.message
+          ? err.message
+          : 'Could not read a barcode from that photo. Try another shot or type the digits.',
+      )
     } finally {
       setPhotoReading(false)
     }
   }
 
   const handleHistorySelect = (savedProduct) => {
+    lookupSeqRef.current += 1
+    lookupAbortRef.current?.abort()
+    lookupAbortRef.current = null
     setProduct(savedProduct)
     setActiveCode(savedProduct.code || '')
     setCacheStatus('history')
@@ -170,20 +231,12 @@ export default function App() {
     setTab('check')
   }
 
-  if (authLoading) {
-    return (
-      <div
-        role="status"
-        className="min-h-screen grid place-items-center"
-        style={{ background: 'var(--bg)' }}
-      >
-        <span className="spinner" style={{ width: 24, height: 24, color: 'var(--brand)' }} aria-label="Loading Forage Check" />
-      </div>
-    )
-  }
-
-  if (!user) {
-    return <AuthView />
+  const handleReauth = async () => {
+    try {
+      await signOut()
+    } catch {
+      showToast({ tone: 'error', message: 'Could not reset session. Try refreshing the page.' })
+    }
   }
 
   const activeHue = TAB_META[tab] ?? TAB_META.check
@@ -191,15 +244,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
-      {/* Hidden capture input shared by Check hero "Take photo" pill */}
+      {/* Shared photo picker (omits capture so mobile users can pick Camera or Photo Library) */}
       <input
         ref={photoInputRef}
         type="file"
-        accept="image/*"
-        capture="environment"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/*"
         className="sr-only"
         tabIndex={-1}
-        aria-label="Take a photo of a barcode"
+        aria-label="Take or upload a barcode photo"
         onChange={handlePhotoSelected}
       />
 
@@ -211,7 +263,10 @@ export default function App() {
         <div className="max-w-lg mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setTab('check')}
+            onClick={() => {
+              handleReset()
+              setTab('check')
+            }}
             className="cursor-pointer bg-transparent border-0 p-0"
             aria-label="Forage Check home"
           >
@@ -470,10 +525,14 @@ export default function App() {
                 />
               )}
 
-              {(lookupState === 'not_found' || lookupState === 'error') && (
+              {(lookupState === 'not_found' || lookupState === 'unauthorized' || lookupState === 'error') && (
                 <section className="tactile-card p-6 text-center space-y-4 fade-in" role="status">
                   <h2 className="text-[26px]" style={{ color: 'var(--ink)' }}>
-                    {lookupState === 'not_found' ? 'No label found' : 'Lookup unavailable'}
+                    {lookupState === 'not_found'
+                      ? 'No label found'
+                      : lookupState === 'unauthorized'
+                        ? 'Session expired'
+                        : 'Lookup unavailable'}
                   </h2>
                   <p className="text-sm leading-relaxed m-0" style={{ color: 'var(--ink-muted)' }}>
                     {lookupState === 'not_found' ? (
@@ -489,22 +548,30 @@ export default function App() {
                     )}
                   </p>
                   <div className="flex flex-wrap justify-center gap-2.5">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      loading={photoReading}
-                      onClick={() => photoInputRef.current?.click()}
-                    >
-                      <Camera size={16} strokeWidth={2.2} />
-                      Take photo
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={handleOpenManual}
-                    >
-                      Type barcode
-                    </Button>
+                    {lookupState === 'unauthorized' ? (
+                      <Button type="button" variant="primary" onClick={handleReauth}>
+                        Sign in again
+                      </Button>
+                    ) : (
+                      <>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          loading={photoReading}
+                          onClick={() => photoInputRef.current?.click()}
+                        >
+                          <Camera size={16} strokeWidth={2.2} />
+                          Take photo
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={handleOpenManual}
+                        >
+                          Type barcode
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </section>
               )}
@@ -516,15 +583,23 @@ export default function App() {
           <HistoryTab
             entries={history}
             onSelect={handleHistorySelect}
-            onRemove={(code) => setHistory(removeHistoryEntry(code))}
+            onRemove={(code) => {
+              const saved = removeHistoryEntry(code, { userId: user.id })
+              setHistory(saved.entries)
+              if (!saved.ok) showToast({ tone: 'error', message: 'Could not update saved history.' })
+            }}
             onTakePhoto={() => {
               handleReset()
               setTab('check')
               photoInputRef.current?.click()
             }}
             onClear={() => {
-              setHistory(clearHistory())
-              showToast({ tone: 'info', message: 'Scan history cleared.' })
+              const cleared = clearHistory({ userId: user.id })
+              setHistory(cleared.entries)
+              showToast({
+                tone: cleared.ok ? 'info' : 'error',
+                message: cleared.ok ? 'Scan history cleared.' : 'Could not clear saved history.',
+              })
             }}
           />
         )}
@@ -534,8 +609,12 @@ export default function App() {
             user={user}
             entries={history}
             onClearHistory={() => {
-              setHistory(clearHistory())
-              showToast({ tone: 'info', message: 'Local scan history cleared.' })
+              const cleared = clearHistory({ userId: user.id })
+              setHistory(cleared.entries)
+              showToast({
+                tone: cleared.ok ? 'info' : 'error',
+                message: cleared.ok ? 'Local scan history cleared.' : 'Could not clear local scan history.',
+              })
             }}
             onError={(msg) => showToast({ tone: 'error', message: msg })}
           />
@@ -592,7 +671,8 @@ export default function App() {
           onClose={() => setSheetOpen(false)}
           onSaved={(saved) => {
             setSheetOpen(false)
-            setHistory(markHistoryAddedToForage(product.code))
+            const updated = markHistoryAddedToForage(product.code, { userId: user.id })
+            setHistory(updated.entries)
             showToast({
               tone: 'success',
               message: `Added ${saved.name} to your Forage Fridge.`,

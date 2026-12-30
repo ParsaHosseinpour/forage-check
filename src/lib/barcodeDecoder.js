@@ -3,8 +3,53 @@ import { validateBarcode } from './productParser.js'
 
 export const SNAP_MAX_DIM = 1280
 export const PHOTO_MAX_DIM = 1600
+export const MAX_IMAGE_BYTES = 15 * 1024 * 1024 // 15 MB
+export const MAX_IMAGE_SIDE_PX = 12_000
+export const MAX_IMAGE_PIXELS = 64_000_000
+export const DECODE_TIMEOUT_MS = 10_000
+
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+])
+const ALLOWED_IMAGE_EXT_RE = /\.(?:jpe?g|png|webp|heic|heif)$/i
 
 let detectorPromise = null
+
+export function validateImageFile(file) {
+  if (!file) return { ok: false, message: 'No image selected.' }
+  if (typeof file.size === 'number' && file.size > MAX_IMAGE_BYTES) {
+    return {
+      ok: false,
+      message: 'That photo is larger than 15 MB. Try a smaller photo or type the barcode digits.',
+    }
+  }
+  const mime = String(file.type || '').trim().toLowerCase()
+  const name = String(file.name || '').trim()
+  const validMime = mime ? ALLOWED_IMAGE_TYPES.has(mime) : false
+  const validExt = !mime && name ? ALLOWED_IMAGE_EXT_RE.test(name) : false
+  if (!validMime && !validExt) {
+    return {
+      ok: false,
+      message: 'Please choose a JPEG, PNG, WebP, or HEIC photo.',
+    }
+  }
+  return { ok: true }
+}
+
+function withTimeout(promise, ms, message) {
+  let timer = null
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== null) clearTimeout(timer)
+  })
+}
 
 /**
  * Lazily loads `barcode-detector/ponyfill` backed by the self-hosted
@@ -85,29 +130,56 @@ export async function detectBarcodeFrame(
  * Decode an image File locally using the self-hosted ZXing WASM reader
  * (full frame + zoomed center crop for curved cartons/bottles).
  */
-export async function decodeBarcodeFile(file, { detector: existingDetector } = {}) {
-  const objectUrl = URL.createObjectURL(file)
-  try {
-    const img = new Image()
-    img.decoding = 'sync'
-    await new Promise((resolve, reject) => {
-      img.onload = resolve
-      img.onerror = () => reject(new Error('Could not open that image.'))
-      img.src = objectUrl
-    })
+export async function decodeBarcodeFile(
+  file,
+  { detector: existingDetector, timeoutMs = DECODE_TIMEOUT_MS } = {},
+) {
+  const check = validateImageFile(file)
+  if (!check.ok) {
+    const err = new Error(check.message)
+    err.userFacing = true
+    throw err
+  }
 
-    const detector = existingDetector || (await loadBarcodeDetector())
-    const canvas = document.createElement('canvas')
-    const raw = await detectBarcodeFrame(detector, img, canvas, {
-      maxDim: PHOTO_MAX_DIM,
-      tryCenterCrop: true,
-    })
-    return {
-      code: raw ? validateBarcode(raw) : null,
-      rawValue: raw || null,
-      detector,
-    }
+  const objectUrl = URL.createObjectURL(file)
+  const canvas = document.createElement('canvas')
+  try {
+    const result = await withTimeout(
+      (async () => {
+        const img = new Image()
+        img.decoding = 'sync'
+        await new Promise((resolve, reject) => {
+          img.onload = resolve
+          img.onerror = () => reject(new Error('Could not open that image.'))
+          img.src = objectUrl
+        })
+
+        const w = img.naturalWidth || 0
+        const h = img.naturalHeight || 0
+        if (w <= 0 || h <= 0 || w > MAX_IMAGE_SIDE_PX || h > MAX_IMAGE_SIDE_PX || w * h > MAX_IMAGE_PIXELS) {
+          const err = new Error('That photo resolution is too large to decode safely. Try a closer crop or type the barcode digits.')
+          err.userFacing = true
+          throw err
+        }
+
+        const detector = existingDetector || (await loadBarcodeDetector())
+        const raw = await detectBarcodeFrame(detector, img, canvas, {
+          maxDim: PHOTO_MAX_DIM,
+          tryCenterCrop: true,
+        })
+        return {
+          code: raw ? validateBarcode(raw) : null,
+          rawValue: raw || null,
+          detector,
+        }
+      })(),
+      timeoutMs,
+      'Reading that photo took too long. Try a sharper shot or type the barcode digits.',
+    )
+    return result
   } finally {
+    canvas.width = 0
+    canvas.height = 0
     URL.revokeObjectURL(objectUrl)
   }
 }

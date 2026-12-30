@@ -6,7 +6,7 @@ export const SCALE_INFO = {
       'Nutri-Score summarizes a product’s nutritional profile per 100 g or 100 ml from A (more favorable balance of fiber, protein, and fruit/veg) to E (higher sugar, saturated fat, salt, or calories). It is an objective comparison tool across similar groceries—not a medical recommendation or personal verdict.',
     legend: [
       { key: 'a', badge: 'A', label: 'Most favorable', bg: '#1E6B3E', fg: '#FFFFFF' },
-      { key: 'b', badge: 'B', label: 'Favorable', bg: '#6DA843', fg: '#FFFFFF' },
+      { key: 'b', badge: 'B', label: 'Favorable', bg: '#6DA843', fg: '#2B2118' },
       { key: 'c', badge: 'C', label: 'Middle', bg: '#FFD23F', fg: '#2B2118' },
       { key: 'd', badge: 'D', label: 'Less favorable', bg: '#F28A1E', fg: '#2B2118' },
       { key: 'e', badge: 'E', label: 'Least favorable', bg: '#D8321F', fg: '#FFFFFF' },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { CATEGORIES, UNITS } from '../../lib/constants'
 import { buildFridgeInsertPayload, toFridgeDraft } from '../../lib/productParser'
@@ -12,6 +12,7 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
   const [draft, setDraft] = useState(() => toFridgeDraft(product))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -35,6 +36,7 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (submittingRef.current) return
     setError('')
     let payload
     try {
@@ -44,6 +46,7 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
       return
     }
 
+    submittingRef.current = true
     setSaving(true)
     try {
       const { data, error: dbError } = await insertFridgeItem(payload)
@@ -52,6 +55,7 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
     } catch (err) {
       setError(err?.message || 'Could not save item to Forage. Please try again.')
       setSaving(false)
+      submittingRef.current = false
     }
   }
 
@@ -105,6 +109,7 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
               id="forage-name"
               type="text"
               required
+              maxLength={200}
               autoFocus
               value={draft.name}
               onChange={updateField('name')}
@@ -123,6 +128,7 @@ export default function AddToForageSheet({ product, userId, onClose, onSaved }) 
                 type="number"
                 inputMode="decimal"
                 min="0"
+                max="100000"
                 step="any"
                 placeholder="e.g. 500"
                 value={draft.quantity}

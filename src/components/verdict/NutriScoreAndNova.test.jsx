@@ -34,8 +34,11 @@ describe('NutriScoreGauge and NovaMeter', () => {
   it('animates Nutri-Score needle after 200ms hold and lights wedges progressively', () => {
     const { container } = render(<NutriScoreGauge grade="e" onInfo={vi.fn()} />)
     const needleGroup = container.querySelector('polygon')?.parentElement
-    const paths = container.querySelectorAll('svg[role="img"] path')
+    const svg = container.querySelector('svg[viewBox="0 0 180 94"]')
+    const paths = svg?.querySelectorAll('path') ?? []
 
+    expect(svg?.getAttribute('aria-hidden')).toBe('true')
+    expect(svg?.getAttribute('role')).toBeNull()
     expect(paths).toHaveLength(5)
     expect(needleGroup?.getAttribute('style')).toContain('rotate(-72deg)')
     expect(paths[0].getAttribute('fill')).toBe('#EFEDE4')
@@ -49,6 +52,7 @@ describe('NutriScoreGauge and NovaMeter', () => {
     act(() => {
       vi.advanceTimersByTime(950)
     })
+    expect(svg?.querySelectorAll('text')[1]?.getAttribute('fill')).toBe('#2B2118')
     expect(paths[4].getAttribute('fill')).toBe('#D8321F')
     expect(paths[4].getAttribute('stroke-width')).toBe('2.6')
   })
